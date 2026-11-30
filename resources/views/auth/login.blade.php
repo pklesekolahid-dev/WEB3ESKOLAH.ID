@@ -9,7 +9,8 @@
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset('storage/' . informasi_umum('logo')) }}">
+    @php($schoolLogoUrl = asset(informasi_umum('logo') ?: 'logodesa2.png'))
+    <link rel="icon" type="image/png" href="{{ $schoolLogoUrl }}">
     <style>
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
@@ -57,7 +58,7 @@
             </div>
 
             <div class="relative z-10 flex-1 flex items-center justify-center">
-                <img src="{{ asset('storage/' . informasi_umum('logo')) }}"
+                <img src="{{ $schoolLogoUrl }}"
                     alt="Logo Sekolah"
                     class="w-48 h-48 lg:w-64 lg:h-64 rounded-full object-contain">
             </div>
