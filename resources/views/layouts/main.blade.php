@@ -7,7 +7,10 @@
     <title>@yield('title', 'Profil Sekolah') - Maju Bersama Teknologi</title>
 
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset(informasi_umum('logo')) }}">
+    @php
+        $schoolLogoUrl = asset(informasi_umum('logo') ?: 'logodesa2.png');
+    @endphp
+    <link rel="icon" type="image/png" href="{{ $schoolLogoUrl }}">
 
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -44,7 +47,7 @@
 
             <a href="{{ url('/') }}" class="flex items-center gap-2">
                 <div class="w-10 h-10  flex items-center justify-center">
-                    <img src="{{ asset(informasi_umum('logo')) }}" alt="Logo Sekolah" class="w-8 h-8 rounded-full">
+                    <img src="{{ $schoolLogoUrl }}" alt="Logo Sekolah" class="w-8 h-8 rounded-full">
                 </div>
                 <div>
                     <h1 :class="(scrolled || isDark) ? 'text-green-800' : 'text-white'" class="font-bold text-xl leading-none transition-colors">{{informasi_umum('nama_sekolah')}}</h1>
@@ -201,7 +204,7 @@
 
                 <div class="col-span-1">
                     <div class="flex items-center gap-2 mb-6">
-                        <img src="{{ asset(informasi_umum('logo')) }}" alt="Logo Sekolah" class="w-8 h-8 rounded-full">
+                        <img src="{{ $schoolLogoUrl }}" alt="Logo Sekolah" class="w-8 h-8 rounded-full">
                         <span class="font-bold text-xl">{{ footer('nama') }}</span>
                     </div>
                     <p class="text-gray-400 text-sm leading-relaxed mb-6">

@@ -9,6 +9,13 @@ class PublicPagesTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_public_layout_renders_the_default_logo_when_no_school_logo_is_configured(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('href="'.asset('logodesa2.png').'"', false)
+            ->assertSee('src="'.asset('logodesa2.png').'" alt="Logo Sekolah"', false);
+    }
+
     public function test_login_renders_the_default_logo_when_no_school_logo_is_configured(): void
     {
         $response = $this->get('/panel-login')->assertOk();

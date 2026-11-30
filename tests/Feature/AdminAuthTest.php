@@ -82,7 +82,9 @@ class AdminAuthTest extends TestCase
         ])->assertRedirect('/admin/dashboard');
 
         $this->assertAuthenticatedAs($user);
-        $this->get('/admin/dashboard')->assertOk();
+        $this->get('/admin/dashboard')->assertOk()
+            ->assertSee('href="'.asset('logodesa2.png').'"', false)
+            ->assertSee('src="'.asset('logodesa2.png').'" alt="Logo Sekolah"', false);
 
         $this->post('/logout')->assertRedirect('/panel-login');
         $this->assertGuest();
