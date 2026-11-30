@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (in_array('2026_03_07_093437_create_kategori_produks_table', app('migration.repository')->getRan(), true)) {
+            return;
+        }
+
         Schema::create('kategori_produks', function (Blueprint $table) {
             $table->id();
             $table->string('nama');
@@ -23,6 +27,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (in_array('2026_03_07_093437_create_kategori_produks_table', app('migration.repository')->getRan(), true)) {
+            return;
+        }
+
         Schema::dropIfExists('kategori_produks');
     }
 };

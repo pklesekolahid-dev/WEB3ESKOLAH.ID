@@ -6,8 +6,8 @@
 Thumbs.db
 
 # Local environment files. Keep the safe template in Git.
-/.env
-/.env.*
+.env
+.env.*
 !/.env.example
 
 # Local package-manager credentials
@@ -45,6 +45,16 @@ id_ecdsa
 
 # Runtime storage and upload symlink
 /public/storage
+/public/banner/
+/public/berita_folder/
+/public/dana_bantuan_folder/
+/public/gallery/
+/public/informasi_umum_folder/
+/public/kepsek_folder/
+/public/keunggulan_folder/
+/public/organisasi_sekolah_folder/
+/public/produk_folder/
+/public/sejarah_folder/
 /storage/*.key
 /storage/pail
 
