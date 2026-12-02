@@ -5,180 +5,79 @@
 @section('content')
 
 @php
-$slideImages = $banners->count() > 0
-? $banners->map(function($banner) { return asset($banner->gambar); })->toArray()
-: [asset('bg1.jpg'), asset('bg2.jpg'), asset('bg3.jpg')];
+    $headline = trim((string) informasi_umum('nama_sekolah')) ?: 'Portal Sekolah';
+    $slogan = trim((string) informasi_umum('slogan'));
+    $activeBanners = $banners->filter(fn ($banner) => filled($banner->gambar));
+    $featuredBanner = $activeBanners->first();
 @endphp
 
-<section class="relative flex min-h-screen w-full items-center overflow-hidden overflow-x-hidden"
-    x-data='{
-                activeSlide: 0,
-                slides: @json($slideImages),
-                loaded: false
-             }'
-    x-init="setInterval(() => { activeSlide = (activeSlide + 1) % slides.length }, 5000); setTimeout(() => loaded = true, 100)">
-
-    <template x-for="(slide, index) in slides" :key="index">
-        <div x-show="activeSlide === index"
-            x-transition:enter="transition duration-1000 transform ease-in-out"
-            x-transition:enter-start="opacity-0 scale-105"
-            x-transition:enter-end="opacity-100 scale-100"
-            x-transition:leave="transition duration-1000 transform ease-in-out"
-            x-transition:leave-start="opacity-100 scale-100"
-            x-transition:leave-end="opacity-0 scale-105"
-            class="absolute inset-0 z-0">
-            <img :src="slide" class="w-full h-full object-cover" alt="Background Sekolah">
-            <div class="absolute inset-0 bg-gradient-to-r from-black/90 via-black/50 to-transparent"></div>
-        </div>
-    </template>
-
-    <div class="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10 grid grid-cols-1 items-center gap-12 pt-24 md:grid-cols-2">
-
-        <div class="text-white space-y-6 transition-all duration-1000 transform text-center md:text-left"
-            :class="loaded ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
-            <span class="inline-flex items-center gap-2 py-1 px-3 rounded-full bg-green-500/20 border border-green-400/30 text-green-300 text-xs font-bold tracking-wider uppercase mb-2">
-                <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-                Website Resmi
-            </span>
-
-            <h1 class="text-4xl sm:text-5xl md:text-7xl font-bold leading-tight drop-shadow-lg">
-                Selamat Datang di Website <br>
-                <span class="text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-emerald-300">{{informasi_umum('nama_sekolah')}}</span>
-            </h1>
-
-            <p class="text-lg text-gray-300 max-w-xl leading-relaxed drop-shadow-md delay-200 mx-auto md:mx-0">
-                {{informasi_umum('slogan')}}
-            </p>
-
-            <div class="flex flex-col items-center justify-center gap-4 pt-4 sm:flex-row md:justify-start">
-                <a href="#statistik" class="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-full font-bold transition shadow-lg shadow-green-600/40 flex items-center gap-2 group">
-                    Jelajahi Sekolah
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 group-hover:translate-x-1 transition">
-                        <path fill-rule="evenodd" d="M16.72 7.72a.75.75 0 0 1 1.06 0l3.75 3.75a.75.75 0 0 1 0 1.06l-3.75 3.75a.75.75 0 1 1-1.06-1.06l2.47-2.47H3a.75.75 0 0 1 0-1.5h16.19l-2.47-2.47a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-                    </svg>
-                </a>
-
-                <a href="{{ url('/layanan') }}" class="bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white border border-white/20 px-8 py-3 rounded-full font-bold transition flex items-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-                    </svg>
-                    Layanan Online
-                </a>
+<section class="portal-hero" aria-labelledby="school-heading">
+    <div class="portal-shell portal-hero-grid">
+        <div class="portal-intro">
+            <p class="portal-eyebrow">Informasi &amp; layanan sekolah</p>
+            <h1 id="school-heading">{{ $headline }}</h1>
+            <p class="portal-intro-copy">{{ $slogan !== '' ? $slogan : 'Temukan profil sekolah, kabar kegiatan, dan layanan untuk siswa serta orang tua.' }}</p>
+            <div class="portal-actions">
+                <a class="portal-action portal-action--primary" href="{{ url('/profil/informasi-umum') }}">Profil sekolah <span aria-hidden="true">↗</span></a>
+                <a class="portal-action portal-action--secondary" href="{{ url('/berita') }}">Lihat berita</a>
             </div>
         </div>
 
-        <div class="hidden md:grid gap-4 w-full max-w-sm ml-auto transition-all duration-1000 delay-300 transform"
-            :class="loaded ? 'translate-x-0 opacity-100' : 'translate-x-10 opacity-0'">
-
-            <div class="group p-4 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md hover:bg-green-600/90 transition cursor-pointer hover:-translate-y-1 duration-300">
-                <div class="flex items-center gap-4">
-                    <div class="bg-white/20 p-3 rounded-lg text-white">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-white font-bold text-lg group-hover:text-white">Profil Sekolah</h3>
-                        <p class="text-gray-300 text-sm group-hover:text-green-100">Sejarah & Visi Misi</p>
-                        <a href="profil/informasi-umum" class="text-sm text-green-200 underline mt-1 inline-block group-hover:text-green-100">Lihat Selengkapnya &rarr;</a>
-                    </div>
-                </div>
-            </div>
-
-            <div class="group p-4 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md hover:bg-green-600/90 transition cursor-pointer hover:-translate-y-1 duration-300">
-                <div class="flex items-center gap-4">
-                    <div class="bg-white/20 p-3 rounded-lg text-white">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 21v-7.5a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75V21m-4.5 0H2.36m11.14 0H18m0 0h3.64m-1.39 0V9.349m-16.5 11.65V9.35m0 0a3.001 3.001 0 0 0 3.75-.615A2.993 2.993 0 0 0 9.75 9.75c.896 0 1.7-.393 2.25-1.016a2.993 2.993 0 0 0 2.25 1.016c.896 0 1.7-.393 2.25-1.015a3.001 3.001 0 0 0 3.75.614m-16.5 0a3.004 3.004 0 0 1-.621-4.72l1.189-1.19A1.5 1.5 0 0 1 5.378 3h13.243a1.5 1.5 0 0 1 1.06.44l1.19 1.189a3 3 0 0 1-.621 4.72m-13.5 8.65h3.75a.75.75 0 0 0 .75-.75V13.5a.75.75 0 0 0-.75-.75H6.75a.75.75 0 0 0-.75.75v3.75c0 .415.336.75.75.75Z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-white font-bold text-lg group-hover:text-white">Produk Murid</h3>
-                        <p class="text-gray-300 text-sm group-hover:text-green-100">Belanja produk lokal</p>
-                        <a href="produk" class="text-sm text-green-200 underline mt-1 inline-block group-hover:text-green-100">Lihat Selengkapnya &rarr;</a>
-                    </div>
-                </div>
-            </div>
-
-            <div class="group p-4 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md hover:bg-green-600/90 transition cursor-pointer hover:-translate-y-1 duration-300">
-                <div class="flex items-center gap-4">
-                    <div class="bg-white/20 p-3 rounded-lg text-white">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25M16.5 7.5V18a2.25 2.25 0 0 0 2.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 0 0 2.25 2.25h13.5M6 7.5h3v3H6v-3Z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-white font-bold text-lg group-hover:text-white">Berita Terkini</h3>
-                        <p class="text-gray-300 text-sm group-hover:text-green-100">Info kegiatan murid</p>
-                        <a href="berita" class="text-sm text-green-200 underline mt-1 inline-block group-hover:text-green-100">Lihat Selengkapnya &rarr;</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-
+        @if($featuredBanner)
+            <figure class="portal-feature">
+                <img src="{{ asset($featuredBanner->gambar) }}" alt="{{ $featuredBanner->judul ?: 'Banner kegiatan sekolah' }}" fetchpriority="high">
+                @if(filled($featuredBanner->judul) || filled($featuredBanner->deskripsi))
+                    <figcaption>
+                        @if(filled($featuredBanner->judul))<strong>{{ $featuredBanner->judul }}</strong>@endif
+                        @if(filled($featuredBanner->deskripsi))<p>{{ $featuredBanner->deskripsi }}</p>@endif
+                    </figcaption>
+                @endif
+            </figure>
+        @else
+            <aside class="portal-directory" aria-labelledby="shortcut-heading">
+                <p class="portal-eyebrow">Untuk siswa dan orang tua</p>
+                <h2 id="shortcut-heading">Cari dengan cepat</h2>
+                <a href="{{ url('/layanan') }}"><span>Layanan sekolah</span><span aria-hidden="true">↗</span></a>
+                <a href="{{ url('/profil/visi-misi') }}"><span>Visi dan misi</span><span aria-hidden="true">↗</span></a>
+                <a href="{{ url('/statistik') }}"><span>Statistik sekolah</span><span aria-hidden="true">↗</span></a>
+            </aside>
+        @endif
     </div>
 </section>
 
 @if($pengumumans->isNotEmpty())
-<div class="container mx-auto px-4 sm:px-6 mb-8 mt-12">
-    <div class="bg-gradient-to-r from-emerald-900 to-green-800 shadow-lg rounded-2xl overflow-hidden flex items-center p-1 border border-white/10">
-
-        <div class="flex-shrink-0 bg-white/10 backdrop-blur-md text-white px-4 py-2 rounded-xl font-bold text-[10px] sm:text-xs tracking-wider uppercase flex items-center gap-2 border border-white/20 z-10">
-            <span class="relative flex h-2 w-2">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-            </span>
-            INFO SEKOLAH
-        </div>
-
-        <div class="marquee-container flex-1 overflow-hidden whitespace-nowrap px-4">
-            <div class="marquee-content inline-block text-sm font-semibold text-emerald-50 py-2">
-                @foreach($pengumumans as $item)
-                <span class="mx-6">📢 {{ $item->teks }}</span>
-                <span class="mx-6 text-white/30">•</span>
-                @endforeach
-
-                @foreach($pengumumans as $item)
-                <span class="mx-6">📢 {{ $item->teks }}</span>
-                <span class="mx-6 text-white/30">•</span>
-                @endforeach
-            </div>
-        </div>
-    </div>
-</div>
+    <section class="portal-shell portal-notices" aria-labelledby="notice-heading">
+        <h2 id="notice-heading">Pengumuman</h2>
+        <ul>
+            @foreach($pengumumans as $item)
+                <li>{{ $item->teks }}</li>
+            @endforeach
+        </ul>
+    </section>
 @endif
 
-<style>
-    .marquee-container {
-        /* Efek fade di pinggir agar teks tidak terpotong kaku */
-        mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-        -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
-    }
+@if($activeBanners->count() > 1)
+    <section class="portal-shell portal-more-banners" aria-labelledby="banner-heading">
+        <h2 id="banner-heading">Sorotan lainnya</h2>
+        <div class="portal-banner-grid">
+            @foreach($activeBanners->skip(1) as $banner)
+                <figure class="portal-feature">
+                    <img src="{{ asset($banner->gambar) }}" alt="{{ $banner->judul ?: 'Banner kegiatan sekolah' }}" loading="lazy">
+                    @if(filled($banner->judul) || filled($banner->deskripsi))
+                        <figcaption>
+                            @if(filled($banner->judul))<strong>{{ $banner->judul }}</strong>@endif
+                            @if(filled($banner->deskripsi))<p>{{ $banner->deskripsi }}</p>@endif
+                        </figcaption>
+                    @endif
+                </figure>
+            @endforeach
+        </div>
+    </section>
+@endif
 
-    .marquee-content {
-        padding-left: 100%;
-        animation: marquee 25s linear infinite;
-    }
-
-    .marquee-content:hover {
-        animation-play-state: paused;
-    }
-
-    @keyframes marquee {
-        0% {
-            transform: translateX(0);
-        }
-
-        100% {
-            transform: translateX(-100%);
-        }
-    }
-</style>
-
-<section id="statistik" class="py-20 bg-gray-50 overflow-x-hidden" x-data="{ shown: false }" x-intersect.threshold.20="shown = true">
+<section id="statistik" class="py-20 bg-gray-50 overflow-x-hidden">
     <div class="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="text-center mb-16 max-w-3xl mx-auto reveal-on-scroll transform duration-1000"
-            :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
+        <div class="text-center mb-16 max-w-3xl mx-auto">
             <span class="inline-block py-1 px-3 rounded-full bg-green-100 text-green-600 text-xs font-bold tracking-wider uppercase mb-4">
                 ● Data Statistik
             </span>
@@ -190,63 +89,43 @@ $slideImages = $banners->count() > 0
 
         <div class="grid w-full grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
 
-            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition duration-300 border-b-4 border-green-500 group reveal-on-scroll transform duration-1000 delay-100"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0'">
+            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition border-b-4 border-green-500 group">
                 <div class="flex items-center justify-between mb-4">
                     <div class="bg-green-50 text-green-600 p-3 rounded-lg group-hover:bg-green-600 group-hover:text-white transition">
                         <i class="{{ $kategoriDemografi?->icon_1 ?? '' }}"></i>
                     </div>
                 </div>
-                <h3 class="text-4xl font-bold text-gray-800 mb-1 flex items-baseline gap-1"
-                    x-data="{ current: 0, target: {{ $statistics['kategori_demografi_nama_1'] ?? 0 }} }"
-                    x-effect="if(shown) { let interval = setInterval(() => { if(current < target) { current += Math.ceil(target/40); } else { current = target; clearInterval(interval); } }, 10); }">
-                    <span x-text="current.toLocaleString()">0</span>
-                </h3>
+                <p class="text-3xl font-bold text-gray-800 mb-1">{{ $statistics['kategori_demografi_nama_1'] ?? 0 }}</p>
                 <p class="text-gray-500 text-sm">{{ $kategoriDemografi?->nama_1 ?? 'Kategori 1' }}</p>
             </div>
 
-            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition duration-300 border-b-4 border-blue-500 group reveal-on-scroll transform duration-1000 delay-200"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0'">
+            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition border-b-4 border-blue-500 group">
                 <div class="flex items-center justify-between mb-4">
                     <div class="bg-blue-50 text-blue-600 p-3 rounded-lg group-hover:bg-blue-600 group-hover:text-white transition">
                         <i class="{{ $kategoriDemografi?->icon_2 ?? '' }}"></i>
                     </div>
                 </div>
-                <h3 class="text-4xl font-bold text-gray-800 mb-1 flex items-baseline gap-1"
-                    x-data="{ current: 0, target: {{ $statistics['kategori_demografi_nama_2'] ?? 0 }} }"
-                    x-effect="if(shown) { let interval = setInterval(() => { if(current < target) { current += Math.ceil(target/40); } else { current = target; clearInterval(interval); } }, 50); }">
-                    <span x-text="current">0</span>
-                </h3>
+                <p class="text-3xl font-bold text-gray-800 mb-1">{{ $statistics['kategori_demografi_nama_2'] ?? 0 }}</p>
                 <p class="text-gray-500 text-sm">{{ $kategoriDemografi?->nama_2 ?? 'Kategori 2' }}</p>
             </div>
 
-            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition duration-300 border-b-4 border-yellow-500 group reveal-on-scroll transform duration-1000 delay-300"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0'">
+            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition border-b-4 border-yellow-500 group">
                 <div class="flex items-center justify-between mb-4">
                     <div class="bg-yellow-50 text-yellow-600 p-3 rounded-lg group-hover:bg-yellow-600 group-hover:text-white transition">
                         <i class="{{ $kategoriDemografi?->icon_3 ?? '' }}"></i>
                     </div>
                 </div>
-                <h3 class="text-4xl font-bold text-gray-800 mb-1 flex items-baseline gap-1"
-                    x-data="{ current: 0, target: {{ $statistics['kategori_demografi_nama_3'] ?? 0 }} }"
-                    x-effect="if(shown) { let interval = setInterval(() => { if(current < target) { current += Math.ceil(target/40); } else { current = target; clearInterval(interval); } }, 60); }">
-                    <span x-text="current">0</span>
-                </h3>
+                <p class="text-3xl font-bold text-gray-800 mb-1">{{ $statistics['kategori_demografi_nama_3'] ?? 0 }}</p>
                 <p class="text-gray-500 text-sm">{{ $kategoriDemografi?->nama_3 ?? 'Kategori 3' }}</p>
             </div>
 
-            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition duration-300 border-b-4 border-purple-500 group reveal-on-scroll transform duration-1000 delay-500"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0'">
+            <div class="bg-white w-full rounded-2xl p-6 shadow-sm hover:shadow-xl transition border-b-4 border-purple-500 group">
                 <div class="flex items-center justify-between mb-4">
                     <div class="bg-purple-50 text-purple-600 p-3 rounded-lg group-hover:bg-purple-600 group-hover:text-white transition">
                         <i class="{{ $kategoriDemografi?->icon_4 ?? '' }}"></i>
                     </div>
                 </div>
-                <h3 class="text-4xl font-bold text-gray-800 mb-1 flex items-baseline gap-1"
-                    x-data="{ current: 0, target: {{ $statistics['kategori_demografi_nama_4'] ?? 0 }} }"
-                    x-effect="if(shown) { let interval = setInterval(() => { if(current < target) { current += Math.ceil(target/40); } else { current = target; clearInterval(interval); } }, 100); }">
-                    <span x-text="current">0</span>
-                </h3>
+                <p class="text-3xl font-bold text-gray-800 mb-1">{{ $statistics['kategori_demografi_nama_4'] ?? 0 }}</p>
                 <p class="text-gray-500 text-sm">{{ $kategoriDemografi?->nama_4 ?? 'Kategori 4' }}</p>
             </div>
 
@@ -254,12 +133,11 @@ $slideImages = $banners->count() > 0
     </div>
 </section>
 
-<section class="py-24 bg-white overflow-hidden overflow-x-hidden" x-data="{ shown: false }" x-intersect.threshold.20="shown = true">
+<section class="py-24 bg-white overflow-hidden overflow-x-hidden">
     <div class="container mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid grid-cols-1 gap-12 items-center md:grid-cols-2">
 
-            <div class="relative group w-full reveal-on-scroll transform duration-1000 -translate-x-10 opacity-0"
-                :class="shown ? 'translate-x-0 opacity-100' : '-translate-x-10 opacity-0'">
+            <div class="relative group w-full">
                 <div class="absolute -top-10 -left-10 w-72 h-72 bg-green-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse"></div>
                 <div class="absolute -bottom-10 -right-10 w-72 h-72 bg-emerald-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-pulse" style="animation-delay: 2s"></div>
 
@@ -275,8 +153,7 @@ $slideImages = $banners->count() > 0
                 </div>
             </div>
 
-            <div class="relative z-10 w-full px-4 sm:px-6 md:px-10 flex flex-col items-center text-center reveal-on-scroll transform duration-1000 translate-y-10 opacity-0 delay-200"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
+            <div class="relative z-10 w-full px-4 sm:px-6 md:px-10 flex flex-col items-center text-center">
 
                 <div class="flex items-center justify-center gap-2 mb-4">
                     <span class="h-1 w-10 bg-green-600 rounded-full"></span>
@@ -328,11 +205,10 @@ $slideImages = $banners->count() > 0
     </div>
 </section>
 
-<section class="py-24 bg-gray-50 overflow-x-hidden" x-data="{ shown: false }" x-intersect.threshold.20="shown = true">
+<section class="py-24 bg-gray-50 overflow-x-hidden">
     <div class="container mx-auto px-4 sm:px-6 lg:px-8">
 
-        <div class="flex w-full flex-col md:flex-row justify-between items-end mb-12 gap-4 reveal-on-scroll transform duration-1000"
-            :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
+        <div class="flex w-full flex-col md:flex-row justify-between items-end mb-12 gap-4">
             <div class="max-w-2xl">
                 <span class="inline-block py-1 px-3 rounded-full bg-green-100 text-green-600 text-xs font-bold tracking-wider uppercase mb-2">
                      Kabar Sekolah
@@ -359,9 +235,8 @@ $slideImages = $banners->count() > 0
         <div class="grid w-full grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
 
             @forelse($beritas as $index => $item)
-            <article class="bg-white w-full rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition duration-300 border border-gray-100 group flex flex-col h-full reveal-on-scroll transform duration-1000"
-                style="transition-delay: {{ ($index + 1) * 100 }}ms"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0'">
+            <article class="bg-white w-full rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition border border-gray-100 group flex flex-col h-full"
+                style="transition-delay: {{ ($index + 1) * 100 }}ms">
 
                 <div class="relative h-56 overflow-hidden">
                     <img src="{{ asset($item->gambar) }}"
@@ -426,11 +301,10 @@ $slideImages = $banners->count() > 0
     </div>
 </section>
 
-<section class="py-24 bg-white overflow-x-hidden" x-data="{ shown: false }" x-intersect.threshold.20="shown = true">
+<section class="py-24 bg-white overflow-x-hidden">
     <div class="container mx-auto px-4 sm:px-6 lg:px-8">
 
-        <div class="text-center max-w-3xl mx-auto mb-16 reveal-on-scroll transform duration-1000"
-            :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
+        <div class="text-center max-w-3xl mx-auto mb-16">
             <span class="inline-block py-1 px-3 rounded-full bg-green-100 text-green-600 text-xs font-bold tracking-wider uppercase mb-2">
                 ● Ekonomi Kreatif
             </span>
@@ -445,9 +319,8 @@ $slideImages = $banners->count() > 0
         <div class="grid w-full grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
 
             @forelse($produk as $index => $item)
-            <div class="group bg-white w-full rounded-2xl border border-gray-100 shadow-sm hover:shadow-2xl transition duration-300 overflow-hidden flex flex-col reveal-on-scroll transform duration-1000"
-                style="transition-delay: {{ ($index + 1) * 100 }}ms"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0'">
+            <div class="group bg-white w-full rounded-2xl border border-gray-100 shadow-sm hover:shadow-2xl transition overflow-hidden flex flex-col"
+                style="transition-delay: {{ ($index + 1) * 100 }}ms">
 
                 <div class="relative h-64 overflow-hidden bg-gray-100">
                     <img src="{{ asset($item->foto) }}"
@@ -505,8 +378,7 @@ $slideImages = $banners->count() > 0
 
         </div>
 
-        <div class="mt-12 text-center reveal-on-scroll transform duration-1000 delay-500"
-            :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
+        <div class="mt-12 text-center">
             <a href="{{ url('/produk') }}" class="inline-flex items-center gap-2 px-8 py-3 bg-white border border-green-600 text-green-600 font-bold rounded-full hover:bg-green-600 hover:text-white transition-all duration-300 shadow-sm hover:shadow-lg">
                 Lihat Semua Produk
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -517,8 +389,7 @@ $slideImages = $banners->count() > 0
 
     </div>
 
-    <div class="mt-16 w-full bg-gradient-to-r from-green-600 to-emerald-600 rounded-3xl p-8 md:p-12 text-center md:text-left relative overflow-hidden reveal-on-scroll transform duration-1000 scale-95 opacity-0"
-        :class="shown ? 'scale-100 opacity-100' : 'scale-95 opacity-0'">
+    <div class="mt-16 w-full bg-gradient-to-r from-green-600 to-emerald-600 rounded-3xl p-8 md:p-12 text-center md:text-left relative overflow-hidden">
         <div class="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 bg-white opacity-10 rounded-full blur-3xl"></div>
         <div class="absolute bottom-0 left-0 -mb-10 -ml-10 w-64 h-64 bg-black opacity-10 rounded-full blur-3xl"></div>
 
@@ -605,19 +476,17 @@ $slideImages = $banners->count() > 0
     </div>
 </section>
 
-<section class="py-16 md:py-24 bg-white relative z-20" x-data="{ shown: false }" x-intersect.threshold.10="shown = true">
+<section class="py-16 md:py-24 bg-white relative z-20">
     <div class="container mx-auto px-4 sm:px-6 max-w-4xl">
 
-        <div class="text-center mb-12 sm:mb-16 transform transition-all duration-700 opacity-0"
-            :class="shown ? 'opacity-100 translate-y-0' : 'translate-y-8'">
+        <div class="text-center mb-12 sm:mb-16 transition-all">
             <h2 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">Tanya Jawab <span class="text-transparent bg-clip-text bg-gradient-to-r from-green-600 to-emerald-500">Seputar Sekolah</span></h2>
             <p class="text-gray-500 text-sm md:text-base max-w-2xl mx-auto">
                 Informasi cepat untuk pertanyaan yang sering diajukan terkait layanan, jadwal, dan program sekolah.
             </p>
         </div>
 
-        <div class="space-y-4 transform transition-all duration-700 delay-200 opacity-0"
-            :class="shown ? 'opacity-100 translate-y-0' : 'translate-y-12'"
+        <div class="space-y-4 transition-all"
             x-data="{ activeTab: 0 }">
 
             @forelse($faqs as $faq)
@@ -658,12 +527,11 @@ $slideImages = $banners->count() > 0
     </div>
 </section>
 
-<section class="py-24 bg-gray-50 overflow-x-hidden" x-data="{ shown: false }" x-intersect.threshold.20="shown = true">
+<section class="py-24 bg-gray-50 overflow-x-hidden">
     <div class="container mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid w-full grid-cols-1 gap-12 items-center md:grid-cols-2">
 
-            <div class="w-full reveal-on-scroll transform duration-1000 -translate-x-10 opacity-0"
-                :class="shown ? 'translate-x-0 opacity-100' : '-translate-x-10 opacity-0'">
+            <div class="w-full">
                 <span class="inline-block py-1 px-3 rounded-full bg-green-100 text-green-600 text-xs font-bold tracking-wider uppercase mb-2">
                     ● Hubungi Kami
                 </span>
@@ -716,8 +584,7 @@ $slideImages = $banners->count() > 0
                 </div>
             </div>
 
-            <div class="h-[300px] md:h-[400px] w-full max-w-2xl mx-auto rounded-3xl overflow-hidden shadow-2xl border-4 border-white relative reveal-on-scroll transform duration-1000 translate-y-10 opacity-0 delay-200"
-                :class="shown ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0'">
+            <div class="h-[300px] md:h-[400px] w-full max-w-2xl mx-auto rounded-3xl overflow-hidden shadow-2xl border-4 border-white relative">
 
                 @if($profil && $profil->iframe_google_maps)
                 <div class="w-full h-full min-h-[300px] rounded-xl overflow-hidden shadow-sm">

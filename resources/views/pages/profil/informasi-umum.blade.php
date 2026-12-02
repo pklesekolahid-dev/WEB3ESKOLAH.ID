@@ -68,7 +68,7 @@
                 </div>
             </div>
 
-            <div class="transform transition-all duration-700 delay-200" :class="shown1 ? 'opacity-100 translate-x-0' : 'translate-x-12 opacity-0'">
+            <div class="transform transition-all duration-700 delay-200" :class="shown1 ? 'opacity-100 translate-x-0' : 'md:translate-x-12 opacity-0'">
                 <div class="relative rounded-3xl overflow-hidden shadow-2xl group">
                     @if($informasi->foto_identitas)
                     <img src="{{ asset($informasi->foto_identitas) }}" alt="Foto Sekolah" class="w-full h-[400px] object-cover transform group-hover:scale-105 transition duration-700">
@@ -115,7 +115,7 @@
     <div class="container mx-auto px-6 max-w-6xl">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center flex-col-reverse lg:flex-row-reverse">
 
-            <div class="transform transition-all duration-700" :class="shown3 ? 'opacity-100 translate-x-0' : 'translate-x-12 opacity-0'">
+            <div class="transform transition-all duration-700" :class="shown3 ? 'opacity-100 translate-x-0' : 'md:translate-x-12 opacity-0'">
                 <div class="mb-6 flex items-center gap-3">
                     <div class="w-1.5 h-8 bg-blue-600 rounded-full"></div>
                     <h2 class="text-2xl md:text-3xl font-bold text-gray-900">Fasilitas Umum</h2>
