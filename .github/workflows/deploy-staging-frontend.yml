@@ -1,0 +1,54 @@
+name: Staging frontend
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: esekolah-staging-frontend
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # 2.37.1
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, fileinfo, openssl
+          coverage: none
+          tools: composer:v2
+      - name: Build assets and test
+        run: |
+          npm ci
+          npm run build
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify application and deploy allowlist
+        run: |
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          vendor/bin/phpunit --colors=never
+          python3 -B -m unittest discover -s tests/deploy -v
+          python3 -B scripts/deploy_staging_frontend.py --mode validate
+      - name: Validate connection or publish staging frontend
+        if: vars.STAGING_FRONTEND_MODE == 'preflight' || vars.STAGING_FRONTEND_MODE == 'deploy'
+        env:
+          DEPLOY_MODE: ${{ vars.STAGING_FRONTEND_MODE }}
+          STAGING_FTPS_VIEWS_USER: ${{ secrets.STAGING_FTPS_VIEWS_USER }}
+          STAGING_FTPS_VIEWS_PASSWORD: ${{ secrets.STAGING_FTPS_VIEWS_PASSWORD }}
+          STAGING_FTPS_BUILD_USER: ${{ secrets.STAGING_FTPS_BUILD_USER }}
+          STAGING_FTPS_BUILD_PASSWORD: ${{ secrets.STAGING_FTPS_BUILD_PASSWORD }}
+        run: python3 -B scripts/deploy_staging_frontend.py --mode "$DEPLOY_MODE"
