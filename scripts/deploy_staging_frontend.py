@@ -7,7 +7,7 @@ import re
 import secrets
 import ssl
 import sys
-from ftplib import FTP, FTP_TLS
+from ftplib import FTP, FTP_TLS, error_perm, error_temp, error_reply
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -142,14 +142,24 @@ def connect(kind):
     if not username or not password:
         raise RuntimeError(f'Missing FTPS credentials for {kind.lower()}')
     ftp = ReusingFTP(context=ssl.create_default_context(), timeout=25)
+    step = 'TCP connect'
     try:
         ftp.connect(HOST, 21)
+        step = 'TLS handshake'
+        ftp.auth()
+        step = 'login'
         ftp.login(username, password)
+        step = 'data protection'
         ftp.prot_p()
         return ftp
-    except Exception:
+    except Exception as exc:
         ftp.close()
-        raise RuntimeError(f'FTPS connection or login failed for {kind.lower()}') from None
+        detail = ''
+        if isinstance(exc, (error_perm, error_temp, error_reply)):
+            code = re.match(r'^[1-5][0-9]{2}\b', str(exc))
+            if code:
+                detail = f' (FTP {code[0]})'
+        raise RuntimeError(f'FTPS {kind.lower()}: failed at {step}{detail}') from None
 
 
 def main():
