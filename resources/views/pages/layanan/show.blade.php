@@ -73,7 +73,7 @@
             </div>
 
             <div class="lg:col-span-1 transform transition-all duration-700 delay-200"
-                :class="shown ? 'opacity-100 translate-x-0' : 'translate-x-8 opacity-0'">
+                :class="shown ? 'opacity-100 translate-x-0' : 'lg:translate-x-8 opacity-0'">
 
                 <div class="bg-[#111827] rounded-[2rem] p-6 md:p-8 text-white shadow-xl shadow-gray-900/10 sticky top-28 border border-gray-800">
                     <h3 class="text-xl font-bold mb-6 border-b border-gray-800 pb-5 flex items-center gap-3">
