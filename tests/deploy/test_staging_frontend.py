@@ -25,6 +25,29 @@ class Transfer:
         self.files[path] = data
 
 
+class ConnectionDiagnosticTest(unittest.TestCase):
+    @patch.dict('os.environ', {'STAGING_FTPS_VIEWS_USER': 'dummy-user', 'STAGING_FTPS_VIEWS_PASSWORD': 'dummy-password'})
+    @patch.object(deploy, 'ReusingFTP')
+    def test_distinguishes_connection_tls_and_login_failures_without_leaking_replies(self, factory):
+        from ftplib import error_perm
+
+        for method, error, expected in (
+            ('connect', TimeoutError('dummy-password'), 'TCP connect'),
+            ('auth', OSError('dummy-password'), 'TLS handshake'),
+            ('login', error_perm('530 dummy-password'), 'login (FTP 530)'),
+            ('prot_p', error_perm('534 dummy-password'), 'data protection (FTP 534)'),
+        ):
+            with self.subTest(method=method):
+                client = factory.return_value
+                client.reset_mock(side_effect=True)
+                getattr(client, method).side_effect = error
+                with self.assertRaises(RuntimeError) as caught:
+                    deploy.connect('VIEWS')
+                self.assertIn(expected, str(caught.exception))
+                self.assertNotIn('dummy-password', str(caught.exception))
+                client.close.assert_called_once()
+
+
 class StagingFrontendTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
