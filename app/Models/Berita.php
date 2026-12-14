@@ -24,4 +24,10 @@ class Berita extends Model
     {
         return $this->belongsTo(KategoriBerita::class, 'kategori_berita_id');
     }
+
+    /** Kolom lama `beritas.kategori` menimpa relasi bernama sama, jadi relasinya dikembalikan di sini. */
+    public function getKategoriAttribute()
+    {
+        return $this->getRelationValue('kategori');
+    }
 }
