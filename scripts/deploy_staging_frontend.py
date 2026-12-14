@@ -1,17 +1,21 @@
 """Publish an explicit allowlist to the existing ESEKOLAH staging instance."""
 import argparse
-import io
+import contextlib
 import json
 import os
 import re
 import secrets
-import ssl
+import subprocess
 import sys
-from ftplib import FTP, FTP_TLS, error_perm, error_temp, error_reply
+import tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 HOST = 'tiga.arvacloud.com'
+USER = 'dejcp3rd'
+REMOTE_ROOT = 'web3-staging-app'
+# Pinned server identity; a changed key must be confirmed with the hosting provider.
+HOST_KEY = 'tiga.arvacloud.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAomnADTehqaEIiWiHoJxbDmfBxPVgxkrDSiBLI094cQ'
 SITE = 'https://projek1.cp3rdmkemenag.my.id'
 VIEWS = (
     'resources/views/layouts/main.blade.php',
@@ -52,7 +56,7 @@ def public_bytes(path):
 
 def smoke(files):
     home = public_bytes('/')
-    if b'id="school-heading"' not in home or b'<summary>Menu</summary>' not in home:
+    if b'Selamat Datang di Website' not in home or b'Jelajahi Sekolah' not in home:
         raise RuntimeError('Staging did not render the expected homepage')
     for path, content in files.items():
         if path.startswith('public/') and public_bytes(path.removeprefix('public')) != content:
@@ -64,7 +68,7 @@ def smoke(files):
 def publish(target, files, preflight=False):
     previous = {p: target.fetch(p) for p in (*VIEWS, MANIFEST)}
     if public_bytes('/build/manifest.json') != previous[MANIFEST]:
-        raise RuntimeError('FTPS manifest does not match the public staging manifest')
+        raise RuntimeError('Remote manifest does not match the public staging manifest')
     if preflight:
         print('Read-only preflight passed. No files written.')
         return
@@ -91,75 +95,86 @@ def publish(target, files, preflight=False):
         raise
 
 
-class ReusingFTP(FTP_TLS):
-    def ntransfercmd(self, cmd, rest=None):
-        # Some FTPS servers require the data connection to reuse the TLS session.
-        control = self.sock
-        if not isinstance(control, ssl.SSLSocket) or not getattr(self, '_prot_p', False):
-            raise RuntimeError('FTPS requires TLS on control and data connections')
-        conn, size = FTP.ntransfercmd(self, cmd, rest)
+class Sftp:
+    def __init__(self, key_file, known_hosts):
+        self.command = [
+            'sftp', '-q', '-b', '-', '-i', str(key_file),
+            '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25',
+            '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={known_hosts.as_posix()}',
+            f'{USER}@{HOST}',
+        ]
+
+    def run(self, *commands):
         try:
-            return self.context.wrap_socket(conn, server_hostname=self.host, session=control.session), size
-        except Exception:
-            conn.close()
-            raise
+            result = subprocess.run(self.command, input='\n'.join(commands) + '\n',
+                                    capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('SFTP: timed out') from None
+        if result.returncode:
+            raise RuntimeError('SFTP: ' + diagnose(result.stderr))
+
+
+def diagnose(stderr):
+    # Report a category only; server replies are not copied into the log.
+    for needle, reason in (
+        ('Host key verification failed', 'server host key does not match'),
+        ('Permission denied (', 'login rejected'),
+        ('invalid format', 'private key is not readable'),
+        ('error in libcrypto', 'private key is not readable'),
+        ('Could not resolve', 'connection failed'),
+        ('Connection refused', 'connection failed'),
+        ('timed out', 'connection failed'),
+    ):
+        if needle in stderr:
+            return reason
+    return 'transfer failed'
 
 
 class Target:
-    def __init__(self, views, build):
-        self.views, self.build = views, build
+    def __init__(self, client, workdir):
+        self.client, self.workdir = client, workdir
 
     def route(self, path):
-        if path in VIEWS:
-            return self.views, path.removeprefix('resources/views/')
-        if path == MANIFEST or (path.startswith('public/build/') and ASSET.fullmatch(path.removeprefix('public/build/'))):
-            return self.build, path.removeprefix('public/build/')
+        if path in VIEWS or path == MANIFEST or (
+                path.startswith('public/build/') and ASSET.fullmatch(path.removeprefix('public/build/'))):
+            return f'{REMOTE_ROOT}/{path}'
         raise ValueError('Deploy path outside allowlist')
 
     def fetch(self, path):
-        ftp, name = self.route(path)
-        with io.BytesIO() as content:
-            ftp.retrbinary('RETR ' + name, content.write)
-            return content.getvalue()
+        remote = self.route(path)
+        local = self.workdir / secrets.token_hex(8)
+        self.client.run(f'get "{remote}" "{local.as_posix()}"')
+        return local.read_bytes()
 
     def put(self, path, data):
-        ftp, name = self.route(path)
-        temp = name + '.deploy-' + secrets.token_hex(8) + '.tmp'
+        remote = self.route(path)
+        temp = remote + '.deploy-' + secrets.token_hex(8) + '.tmp'
+        local = self.workdir / secrets.token_hex(8)
+        local.write_bytes(data)
         try:
-            ftp.storbinary('STOR ' + temp, io.BytesIO(data))
-            ftp.rename(temp, name)
+            # chmod first so the web server can read the file once it is renamed into place.
+            self.client.run(f'put "{local.as_posix()}" "{temp}"', f'chmod 644 "{temp}"',
+                            f'rename "{temp}" "{remote}"')
         except Exception:
-            try:
-                ftp.delete(temp)
-            except Exception:
-                pass
+            with contextlib.suppress(Exception):
+                self.client.run(f'-rm "{temp}"')
             raise
 
 
-def connect(kind):
-    username = os.environ.get(f'STAGING_FTPS_{kind}_USER')
-    password = os.environ.get(f'STAGING_FTPS_{kind}_PASSWORD')
-    if not username or not password:
-        raise RuntimeError(f'Missing FTPS credentials for {kind.lower()}')
-    ftp = ReusingFTP(context=ssl.create_default_context(), timeout=25)
-    step = 'TCP connect'
-    try:
-        ftp.connect(HOST, 21)
-        step = 'TLS handshake'
-        ftp.auth()
-        step = 'login'
-        ftp.login(username, password)
-        step = 'data protection'
-        ftp.prot_p()
-        return ftp
-    except Exception as exc:
-        ftp.close()
-        detail = ''
-        if isinstance(exc, (error_perm, error_temp, error_reply)):
-            code = re.match(r'^[1-5][0-9]{2}\b', str(exc))
-            if code:
-                detail = f' (FTP {code[0]})'
-        raise RuntimeError(f'FTPS {kind.lower()}: failed at {step}{detail}') from None
+@contextlib.contextmanager
+def connect():
+    key = os.environ.get('STAGING_SSH_KEY', '').replace('\r', '').strip()
+    if not key:
+        raise RuntimeError('Missing secret STAGING_SSH_KEY')
+    with tempfile.TemporaryDirectory() as tmp:
+        workdir = Path(tmp)
+        key_file, known_hosts = workdir / 'key', workdir / 'known_hosts'
+        with open(os.open(key_file, os.O_WRONLY | os.O_CREAT, 0o600), 'wb') as handle:
+            handle.write((key + '\n').encode())
+        known_hosts.write_bytes((HOST_KEY + '\n').encode())
+        client = Sftp(key_file, known_hosts)
+        client.run('pwd')
+        yield Target(client, workdir)
 
 
 def main():
@@ -171,11 +186,9 @@ def main():
         print('Validated deploy allowlist:', ', '.join(files))
         return
     if os.environ.get('GITHUB_REF') != 'refs/heads/staging':
-        raise RuntimeError('Only refs/heads/staging may access FTPS')
-    if os.environ.get('STAGING_FTPS_VIEWS_USER') == os.environ.get('STAGING_FTPS_BUILD_USER'):
-        raise RuntimeError('Use separate scoped FTPS accounts for views and build')
-    with connect('VIEWS') as views, connect('BUILD') as build:
-        publish(Target(views, build), files, preflight=mode == 'preflight')
+        raise RuntimeError('Only refs/heads/staging may access SFTP')
+    with connect() as target:
+        publish(target, files, preflight=mode == 'preflight')
     if mode == 'deploy':
         print('Staging frontend published and verified.')
 

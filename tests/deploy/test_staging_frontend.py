@@ -25,27 +25,52 @@ class Transfer:
         self.files[path] = data
 
 
-class ConnectionDiagnosticTest(unittest.TestCase):
-    @patch.dict('os.environ', {'STAGING_FTPS_VIEWS_USER': 'dummy-user', 'STAGING_FTPS_VIEWS_PASSWORD': 'dummy-password'})
-    @patch.object(deploy, 'ReusingFTP')
-    def test_distinguishes_connection_tls_and_login_failures_without_leaking_replies(self, factory):
-        from ftplib import error_perm
+class FakeSftp:
+    def __init__(self, fail=False):
+        self.batches, self.fail = [], fail
 
-        for method, error, expected in (
-            ('connect', TimeoutError('dummy-password'), 'TCP connect'),
-            ('auth', OSError('dummy-password'), 'TLS handshake'),
-            ('login', error_perm('530 dummy-password'), 'login (FTP 530)'),
-            ('prot_p', error_perm('534 dummy-password'), 'data protection (FTP 534)'),
-        ):
-            with self.subTest(method=method):
-                client = factory.return_value
-                client.reset_mock(side_effect=True)
-                getattr(client, method).side_effect = error
-                with self.assertRaises(RuntimeError) as caught:
-                    deploy.connect('VIEWS')
-                self.assertIn(expected, str(caught.exception))
-                self.assertNotIn('dummy-password', str(caught.exception))
-                client.close.assert_called_once()
+    def run(self, *commands):
+        self.batches.append(commands)
+        if self.fail and len(self.batches) == 1:
+            raise RuntimeError('SFTP: transfer failed')
+
+
+class SftpTransportTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.workdir = Path(tmp.name)
+
+    def test_upload_goes_through_a_readable_temp_file_then_renames(self):
+        client = FakeSftp()
+        deploy.Target(client, self.workdir).put(deploy.MANIFEST, b'{}')
+        put, chmod, rename = client.batches[0]
+        self.assertTrue(put.startswith('put '))
+        self.assertTrue(chmod.startswith('chmod 644 '))
+        self.assertTrue(rename.endswith(f'"{deploy.REMOTE_ROOT}/{deploy.MANIFEST}"'))
+
+    def test_failed_upload_removes_the_temp_file(self):
+        client = FakeSftp(fail=True)
+        with self.assertRaises(RuntimeError):
+            deploy.Target(client, self.workdir).put(deploy.MANIFEST, b'{}')
+        self.assertTrue(client.batches[-1][0].startswith('-rm '))
+
+    def test_rejects_paths_outside_the_allowlist(self):
+        target = deploy.Target(FakeSftp(), self.workdir)
+        for path in ('.env', 'public/build/assets/../../.env', 'resources/views/pages/admin/x.blade.php'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                target.route(path)
+
+    def test_failures_are_categorised_without_copying_server_replies(self):
+        self.assertEqual(deploy.diagnose('secret Permission denied (publickey).'), 'login rejected')
+        self.assertEqual(deploy.diagnose('secret something else'), 'transfer failed')
+
+    @patch.dict('os.environ', {'STAGING_SSH_KEY': ''})
+    def test_missing_key_stops_before_connecting(self):
+        with patch.object(deploy.subprocess, 'run') as run, self.assertRaisesRegex(RuntimeError, 'STAGING_SSH_KEY'):
+            with deploy.connect():
+                pass
+        run.assert_not_called()
 
 
 class StagingFrontendTest(unittest.TestCase):
