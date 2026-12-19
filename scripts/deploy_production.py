@@ -92,7 +92,9 @@ class Sftp:
         except subprocess.TimeoutExpired:
             raise RuntimeError('SFTP: timed out') from None
         if result.returncode:
-            raise RuntimeError('SFTP: ' + diagnose(result.stderr))
+            # GitHub masks the host and user secrets in logs, so sftp's own error lines are safe to show.
+            detail = [line for line in result.stderr.splitlines() if line.strip()][-3:]
+            raise RuntimeError('SFTP: ' + diagnose(result.stderr) + ''.join('\n  ' + line for line in detail))
 
 
 def diagnose(stderr):
