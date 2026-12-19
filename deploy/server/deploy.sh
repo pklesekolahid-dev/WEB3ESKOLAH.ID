@@ -78,7 +78,9 @@ install_release() {
     "$PHP" artisan config:cache --no-interaction
     "$PHP" artisan view:clear --no-interaction
     "$PHP" artisan view:cache --no-interaction
-    "$PHP" artisan db:show --no-interaction > /dev/null
+    # Read-only database check. (db:show needs the intl extension, which this host lacks.)
+    "$PHP" artisan migrate:status --no-interaction 2>&1 | tail -n 5
+    [ "${PIPESTATUS[0]}" -eq 0 ]
 
     ln -sfn "$release" "$APP/current.next"
     mv -Tf "$APP/current.next" "$APP/current"
