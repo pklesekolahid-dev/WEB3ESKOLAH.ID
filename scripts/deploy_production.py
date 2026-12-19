@@ -116,6 +116,10 @@ class Server:
                 self.client.run(f'-rm "{temp}"')
             raise
 
+    def clear_status(self, sha):
+        """Forget the result of an earlier run of the same commit."""
+        self.client.run(f'-rm "{REMOTE_BASE}/status/{sha}"', f'-rm "{REMOTE_BASE}/status/{sha}.log"')
+
     def read(self, remote):
         """Return the remote file's text, or None when it does not exist yet."""
         local = self.workdir / secrets.token_hex(8)
@@ -182,6 +186,7 @@ def main():
         package = Path(tmp) / f'{sha}.tar.gz'
         build_package(root, files, package)
         print(f'Uploading {len(files)} files ({package.stat().st_size // 1024} KiB)')
+        server.clear_status(sha)
         server.upload(root / SERVER_SCRIPT, f'{REMOTE_BASE}/deploy.sh', '700')
         server.upload(package, f'{REMOTE_BASE}/incoming/{sha}.tar.gz', '600')
         status, log = wait_for_install(server, sha)
