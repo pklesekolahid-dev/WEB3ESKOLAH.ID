@@ -85,12 +85,18 @@ class Sftp:
             f'{user}@{host}',
         ]
 
-    def run(self, *commands, timeout=300):
-        try:
-            result = subprocess.run(self.command, input='\n'.join(commands) + '\n',
-                                    capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError('SFTP: timed out') from None
+    def run(self, *commands, timeout=300, attempts=3):
+        # The shared host sometimes drops a connection; every batch here is safe to repeat.
+        for attempt in range(1, attempts + 1):
+            try:
+                result = subprocess.run(self.command, input='\n'.join(commands) + '\n',
+                                        capture_output=True, text=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError('SFTP: timed out') from None
+            dropped = 'Connection closed' in result.stderr or 'Connection reset' in result.stderr
+            if not (result.returncode and dropped and attempt < attempts):
+                break
+            time.sleep(10 * attempt)
         if result.returncode:
             # GitHub masks the host and user secrets in logs, so sftp's own error lines are safe to show.
             detail = [line for line in result.stderr.splitlines() if line.strip()][-3:]
