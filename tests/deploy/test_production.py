@@ -105,8 +105,17 @@ class GuardTest(unittest.TestCase):
     def test_missing_key_is_reported(self):
         with patch.dict(os.environ, {'DEPLOY_SSH_KEY': ''}):
             with self.assertRaisesRegex(RuntimeError, 'Missing secret DEPLOY_SSH_KEY'):
-                with deploy.connect():
+                with deploy.connect({}):
                     pass
+
+    def test_server_settings_come_from_secrets(self):
+        env = {'DEPLOY_HOST': 'host.example', 'DEPLOY_USER': 'u', 'DEPLOY_HOST_KEY': 'host.example ssh-ed25519 AAAA',
+               'DEPLOY_SITE': 'https://site.example/'}
+        self.assertEqual(deploy.server_settings(env)['DEPLOY_SITE'], 'https://site.example')
+        with self.assertRaisesRegex(RuntimeError, 'Missing secret DEPLOY_HOST, DEPLOY_USER'):
+            deploy.server_settings({**env, 'DEPLOY_HOST': '', 'DEPLOY_USER': ' '})
+        with self.assertRaisesRegex(RuntimeError, 'https'):
+            deploy.server_settings({**env, 'DEPLOY_SITE': 'http://site.example'})
 
     def test_diagnose_categories(self):
         self.assertEqual(deploy.diagnose('Permission denied (publickey).'), 'login rejected')

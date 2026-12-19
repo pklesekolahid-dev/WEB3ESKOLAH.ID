@@ -17,11 +17,9 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-HOST = 'deploy-host.example'
-USER = 'cpanel-user'
-# Pinned server identity; a changed key must be confirmed with the hosting provider.
-HOST_KEY = 'deploy-host.example ssh-ed25519 REDACTED_HOST_KEY'
-SITE = 'https://site.example'
+# Server details come from repository secrets so the public repo does not name the host:
+# DEPLOY_HOST, DEPLOY_USER, DEPLOY_HOST_KEY (a known_hosts line) and DEPLOY_SITE (https URL).
+SERVER_SETTINGS = ('DEPLOY_HOST', 'DEPLOY_USER', 'DEPLOY_HOST_KEY', 'DEPLOY_SITE')
 REMOTE_BASE = 'web3-deploy'
 SERVER_SCRIPT = 'deploy/server/deploy.sh'
 BUILT_DIRS = ('vendor', 'public/build')
@@ -67,13 +65,24 @@ def tracked_files(root):
     return [p for p in output.decode().split('\0') if p]
 
 
+def server_settings(environ=os.environ):
+    values = {name: environ.get(name, '').strip() for name in SERVER_SETTINGS}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise RuntimeError('Missing secret ' + ', '.join(missing))
+    if not values['DEPLOY_SITE'].startswith('https://'):
+        raise RuntimeError('DEPLOY_SITE must be an https URL')
+    values['DEPLOY_SITE'] = values['DEPLOY_SITE'].rstrip('/')
+    return values
+
+
 class Sftp:
-    def __init__(self, key_file, known_hosts):
+    def __init__(self, key_file, known_hosts, user, host):
         self.command = [
             'sftp', '-q', '-b', '-', '-i', str(key_file),
             '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25',
             '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={known_hosts.as_posix()}',
-            f'{USER}@{HOST}',
+            f'{user}@{host}',
         ]
 
     def run(self, *commands, timeout=300):
@@ -142,19 +151,19 @@ def wait_for_install(server, sha, poll=15, limit=WAIT_SECONDS):
     raise RuntimeError('Server did not pick up the release in time; check the cron job')
 
 
-def smoke():
-    request = Request(f'{SITE}/?deploy_check={secrets.token_hex(8)}', headers={'Cache-Control': 'no-cache'})
+def smoke(site):
+    request = Request(f'{site}/?deploy_check={secrets.token_hex(8)}', headers={'Cache-Control': 'no-cache'})
     with urlopen(request, timeout=20) as response:
         if response.status != 200:
             raise RuntimeError(f'Site answered HTTP {response.status}')
     for path in ('/berita', '/panel-login'):
-        with urlopen(f'{SITE}{path}', timeout=20) as response:
+        with urlopen(f'{site}{path}', timeout=20) as response:
             if response.status != 200:
                 raise RuntimeError(f'{path} answered HTTP {response.status}')
 
 
 @contextlib.contextmanager
-def connect():
+def connect(settings):
     key = os.environ.get('DEPLOY_SSH_KEY', '').replace('\r', '').strip()
     if not key:
         raise RuntimeError('Missing secret DEPLOY_SSH_KEY')
@@ -163,8 +172,8 @@ def connect():
         key_file, known_hosts = workdir / 'key', workdir / 'known_hosts'
         with open(os.open(key_file, os.O_WRONLY | os.O_CREAT, 0o600), 'wb') as handle:
             handle.write((key + '\n').encode())
-        known_hosts.write_bytes((HOST_KEY + '\n').encode())
-        client = Sftp(key_file, known_hosts)
+        known_hosts.write_bytes((settings['DEPLOY_HOST_KEY'] + '\n').encode())
+        client = Sftp(key_file, known_hosts, settings['DEPLOY_USER'], settings['DEPLOY_HOST'])
         client.run(f'-mkdir {REMOTE_BASE}', f'-mkdir {REMOTE_BASE}/incoming', f'-mkdir {REMOTE_BASE}/status')
         yield Server(client, workdir)
 
@@ -182,7 +191,8 @@ def main():
     sha = os.environ.get('GITHUB_SHA', '')
     if os.environ.get('GITHUB_REF') != 'refs/heads/main' or not SHA.fullmatch(sha):
         raise RuntimeError('Only refs/heads/main may deploy')
-    with tempfile.TemporaryDirectory() as tmp, connect() as server:
+    settings = server_settings()
+    with tempfile.TemporaryDirectory() as tmp, connect(settings) as server:
         package = Path(tmp) / f'{sha}.tar.gz'
         build_package(root, files, package)
         print(f'Uploading {len(files)} files ({package.stat().st_size // 1024} KiB)')
@@ -190,11 +200,13 @@ def main():
         server.upload(root / SERVER_SCRIPT, f'{REMOTE_BASE}/deploy.sh', '700')
         server.upload(package, f'{REMOTE_BASE}/incoming/{sha}.tar.gz', '600')
         status, log = wait_for_install(server, sha)
-    print(log.strip())
     if status != 'ok':
+        # Workflow logs are public: show only the error lines, not the whole server log.
+        errors = [line for line in log.splitlines() if 'SQLSTATE' in line or 'rror' in line or 'missing' in line]
+        print('\n'.join(errors[-5:]) or 'No error line found in the server log.', file=sys.stderr)
         raise RuntimeError(f'Server install finished with status: {status}')
-    smoke()
-    print(f'Live on {SITE}: {sha}')
+    smoke(settings['DEPLOY_SITE'])
+    print(f'Deployed {sha}')
 
 
 if __name__ == '__main__':
