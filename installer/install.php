@@ -28,12 +28,14 @@ if (is_file($docroot.'/esekolah-config.php') && is_file($home.'/installed.flag')
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
+    @set_time_limit(0);
     try {
         $input = read_input();
         $result = match ($_POST['step'] ?? '') {
             'check' => step_check($input, $docroot, $home),
             'download' => step_download($home),
-            'extract' => step_extract($home, $docroot),
+            'extract' => step_extract($home, max(0, (int) ($_POST['offset'] ?? 0))),
+            'publish' => step_publish($home, $docroot),
             'configure' => step_configure($input, $home, $docroot),
             'migrate' => step_migrate($input, $home, $docroot),
             default => throw new RuntimeException('Langkah tidak dikenal.'),
@@ -101,7 +103,11 @@ function step_download(string $home): array
     return ['message' => 'Versi '.$release['version'].' berhasil diunduh.', 'version' => $release['version']];
 }
 
-function step_extract(string $home, string $docroot): array
+/**
+ * Extracts in slices of about ten seconds so hosts with a short max_execution_time
+ * still finish; the page repeats this step with the returned offset until done.
+ */
+function step_extract(string $home, int $offset): array
 {
     $version = trim((string) @file_get_contents($home.'/tmp/version'));
     $package = $home.'/tmp/package.zip';
@@ -113,27 +119,55 @@ function step_extract(string $home, string $docroot): array
     if ($zip->open($package) !== true) {
         throw new RuntimeException('Paket tidak bisa dibuka.');
     }
-    for ($i = 0; $i < $zip->numFiles; $i++) {
-        $name = (string) $zip->getNameIndex($i);
-        if ($name === '' || $name[0] === '/' || str_contains($name, '\\') || str_contains($name, ':')
-            || in_array('..', explode('/', $name), true)) {
-            $zip->close();
-            throw new RuntimeException('Paket berisi path yang tidak aman.');
+    $target = $home.'/releases/'.$version;
+    $total = $zip->numFiles;
+
+    if ($offset === 0) {
+        for ($i = 0; $i < $total; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            if ($name === '' || $name[0] === '/' || str_contains($name, '\\') || str_contains($name, ':')
+                || in_array('..', explode('/', $name), true)) {
+                $zip->close();
+                throw new RuntimeException('Paket berisi path yang tidak aman.');
+            }
         }
+        remove_dir($target);
+        ensure_dir($target);
     }
 
-    $target = $home.'/releases/'.$version;
-    remove_dir($target);
-    ensure_dir($target);
-    $ok = $zip->extractTo($target);
+    $started = microtime(true);
+    while ($offset < $total && microtime(true) - $started < 10) {
+        $batch = [];
+        for ($i = $offset; $i < min($offset + 200, $total); $i++) {
+            $batch[] = (string) $zip->getNameIndex($i);
+        }
+        if (! $zip->extractTo($target, $batch)) {
+            $zip->close();
+            throw new RuntimeException('Gagal mengekstrak paket. Periksa sisa kuota hosting.');
+        }
+        $offset += count($batch);
+    }
     $zip->close();
-    if (! $ok || ! is_file($target.'/artisan') || ! is_file($target.'/vendor/autoload.php')) {
+
+    if ($offset < $total) {
+        return ['done' => false, 'offset' => $offset, 'message' => 'Memasang file '.$offset.' dari '.$total.'…'];
+    }
+    if (! is_file($target.'/artisan') || ! is_file($target.'/vendor/autoload.php')) {
         throw new RuntimeException('Isi paket tidak lengkap.');
     }
     ensure_dir($target.'/bootstrap/cache');
 
-    // Web assets go to the web root; index.php is replaced by the bridge in the next step.
-    $source = $target.'/public';
+    return ['done' => true, 'message' => 'File aplikasi terpasang.'];
+}
+
+/** Web assets go to the web root; index.php is replaced by the bridge in the next step. */
+function step_publish(string $home, string $docroot): array
+{
+    $version = trim((string) @file_get_contents($home.'/tmp/version'));
+    $source = $home.'/releases/'.$version.'/public';
+    if ($version === '' || ! is_dir($source)) {
+        throw new RuntimeException('File aplikasi belum dipasang.');
+    }
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS));
     foreach ($files as $file) {
         $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($source) + 1));
@@ -144,7 +178,7 @@ function step_extract(string $home, string $docroot): array
         copy($file->getPathname(), $docroot.'/'.$relative);
     }
 
-    return ['message' => 'File aplikasi terpasang.'];
+    return ['message' => 'Aset website disalin.'];
 }
 
 function step_configure(array $in, string $home, string $docroot): array
@@ -521,6 +555,7 @@ function form_html(): string
       <li data-step="check">Memeriksa server dan database</li>
       <li data-step="download">Mengunduh aplikasi dari GitHub</li>
       <li data-step="extract">Memasang file aplikasi</li>
+      <li data-step="publish">Menyalin aset website</li>
       <li data-step="configure">Menyimpan konfigurasi</li>
       <li data-step="migrate">Membuat tabel, data demo, dan akun admin</li>
     </ol>
@@ -536,14 +571,24 @@ document.getElementById('installer').addEventListener('submit', async (event) =>
   for (const item of list.children) item.className = '';
   for (const item of list.children) {
     item.className = 'run';
-    const body = new FormData(form); body.append('step', item.dataset.step);
-    let data;
-    try {
-      const response = await fetch(location.pathname, { method: 'POST', body });
-      data = await response.json();
-    } catch (e) {
-      data = { ok: false, message: 'Server tidak merespons. Periksa koneksi lalu coba lagi.' };
-    }
+    const label = item.textContent;
+    let data, offset = 0;
+    do {
+      const body = new FormData(form);
+      body.append('step', item.dataset.step);
+      body.append('offset', offset);
+      try {
+        const response = await fetch(location.pathname, { method: 'POST', body });
+        data = await response.json();
+      } catch (e) {
+        data = { ok: false, message: 'Server tidak merespons atau waktu habis. Coba klik Instal lagi.' };
+      }
+      if (data.ok && data.done === false) {
+        offset = data.offset;
+        item.textContent = label + ' — ' + data.message;
+      }
+    } while (data.ok && data.done === false);
+    item.textContent = label;
     if (!data.ok) {
       item.className = 'fail'; error.textContent = data.message; error.hidden = false; button.disabled = false;
       return;
