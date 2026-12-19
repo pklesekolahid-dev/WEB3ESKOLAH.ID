@@ -23,7 +23,7 @@ class InformasiUmumSeeder extends Seeder
             'jumlah_ibadah' => 8,
             'jumlah_puskesmas' => 1,
             'jumlah_balai' => 3,
-            'kontak_wa' => '083133387676',
+            'kontak_wa' => '081200000000',
             'kontak_email' => 'halo@sukarejo.desa.id'
         ]);
     }
