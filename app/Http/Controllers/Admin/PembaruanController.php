@@ -46,30 +46,57 @@ class PembaruanController extends Controller
             : 'Website sudah memakai versi terbaru.');
     }
 
-    public function update(Request $request, ReleaseChecker $checker)
+    /**
+     * One step of an update, called repeatedly by the Pembaruan page:
+     * prepare → extract (repeated with offset) → publish → activate.
+     * Short requests keep slow shared hosts from cutting the update off.
+     */
+    public function langkah(Request $request, ReleaseChecker $checker)
     {
         $installer = PackageInstaller::forThisSite();
         if (! $installer) {
-            return back()->with('error', 'Website ini tidak dipasang lewat installer, jadi pembaruan dilakukan oleh pengelola server.');
+            return response()->json(['ok' => false, 'message' => 'Website ini tidak dipasang lewat installer, jadi pembaruan dilakukan oleh pengelola server.'], 422);
         }
 
         try {
-            $latest = $checker->latest();
-            if (! ReleaseChecker::isNewer($latest->version, config('esekolah.version'))) {
-                return back()->with('success', 'Website sudah memakai versi terbaru.');
-            }
-            $installer->install($latest);
-        } catch (Throwable $e) {
-            Log::error('Pembaruan gagal', ['error' => $e->getMessage()]);
+            switch ($request->input('step')) {
+                case 'prepare':
+                    $latest = $checker->latest();
+                    if (! ReleaseChecker::isNewer($latest->version, config('esekolah.version'))) {
+                        return response()->json(['ok' => false, 'message' => 'Website sudah memakai versi terbaru.'], 422);
+                    }
+                    $installer->prepare($latest);
+                    $request->session()->put('pembaruan.version', $latest->version);
 
-            return back()->with('error', 'Pembaruan gagal: '.$e->getMessage());
+                    return response()->json(['ok' => true, 'message' => 'Paket versi '.$latest->version.' diunduh.']);
+
+                case 'extract':
+                    $result = $installer->extract(max(0, (int) $request->input('offset', 0)));
+
+                    return response()->json(['ok' => true] + $result + [
+                        'message' => $result['done'] ? 'File terpasang.' : 'Memasang file '.$result['offset'].' dari '.$result['total'].'…',
+                    ]);
+
+                case 'publish':
+                    $installer->publish();
+
+                    return response()->json(['ok' => true, 'message' => 'Aset website disalin.']);
+
+                case 'activate':
+                    $installer->activate();
+                    Cache::forget(self::CACHE_KEY);
+                    $request->session()->put('pembaruan.pending', $request->session()->pull('pembaruan.version', '?'));
+
+                    // The next request runs on the new code, which applies its own migrations.
+                    return response()->json(['ok' => true, 'redirect' => route('admin.pembaruan.selesai')]);
+            }
+        } catch (Throwable $e) {
+            Log::error('Pembaruan gagal', ['step' => $request->input('step'), 'error' => $e->getMessage()]);
+
+            return response()->json(['ok' => false, 'message' => 'Pembaruan gagal: '.$e->getMessage()], 422);
         }
 
-        Cache::forget(self::CACHE_KEY);
-        $request->session()->put('pembaruan.pending', $latest->version);
-
-        // The next request runs on the new code, which applies its own migrations.
-        return redirect()->route('admin.pembaruan.selesai');
+        return response()->json(['ok' => false, 'message' => 'Langkah tidak dikenal.'], 422);
     }
 
     public function selesai(Request $request)

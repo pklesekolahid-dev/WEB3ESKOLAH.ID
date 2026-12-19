@@ -341,6 +341,6 @@ Route::prefix('admin')->middleware('auth')->name('admin.')->group(function () {
     // Pembaruan website dari rilis GitHub
     Route::get('/pembaruan', [PembaruanController::class, 'index'])->name('pembaruan.index');
     Route::post('/pembaruan/cek', [PembaruanController::class, 'cek'])->name('pembaruan.cek')->middleware('throttle:10,1');
-    Route::post('/pembaruan', [PembaruanController::class, 'update'])->name('pembaruan.update')->middleware('throttle:3,1');
+    Route::post('/pembaruan/langkah', [PembaruanController::class, 'langkah'])->name('pembaruan.langkah')->middleware('throttle:60,1');
     Route::get('/pembaruan/selesai', [PembaruanController::class, 'selesai'])->name('pembaruan.selesai');
 });

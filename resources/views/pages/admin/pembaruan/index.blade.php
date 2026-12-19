@@ -3,7 +3,7 @@
 @section('title', 'Pembaruan Website')
 
 @section('content')
-<div class="max-w-3xl mx-auto px-4 py-8" x-data="{ updating: false }">
+<div class="max-w-3xl mx-auto px-4 py-8" x-data="pembaruan()">
 
     <div class="mb-8">
         <h1 class="text-2xl font-bold text-gray-900">Pembaruan Website</h1>
@@ -41,16 +41,17 @@
             </form>
 
             @if($hasUpdate && $canUpdate)
-            <form action="{{ route('admin.pembaruan.update') }}" method="POST" @submit="updating = true">
-                @csrf
-                <button type="submit" :disabled="updating"
-                    onclick="return confirm('Perbarui website ke versi {{ $latest->version }}? Website bisa tidak dapat diakses sekitar satu menit.')"
-                    class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60">
-                    <span x-show="!updating">Update ke {{ $latest->version }}</span>
-                    <span x-show="updating" x-cloak>Sedang memperbarui, jangan tutup halaman…</span>
-                </button>
-            </form>
+            <button type="button" :disabled="updating" @click="runUpdate()"
+                class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60">
+                <span x-show="!updating">Update ke {{ $latest->version }}</span>
+                <span x-show="updating" x-cloak>Sedang memperbarui…</span>
+            </button>
             @endif
+        </div>
+
+        <div x-show="updating || failure" x-cloak class="px-6 py-4 border-t border-gray-100 text-sm">
+            <p x-show="updating" class="text-gray-700"><span x-text="progress"></span> Jangan tutup halaman ini.</p>
+            <p x-show="failure" class="text-red-700" x-text="failure"></p>
         </div>
 
         @if($hasUpdate && ! $canUpdate)
@@ -69,4 +70,50 @@
     </div>
     @endif
 </div>
+
+<script>
+function pembaruan() {
+    return {
+        updating: false,
+        progress: '',
+        failure: '',
+        async call(step, offset = 0) {
+            let response;
+            try {
+                response = await fetch(@json(route('admin.pembaruan.langkah')), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
+                    body: JSON.stringify({ step, offset }),
+                });
+            } catch (e) {
+                throw new Error('Server tidak merespons. Periksa koneksi lalu coba lagi.');
+            }
+            const data = await response.json().catch(() => ({ ok: false, message: 'Server menghentikan proses (HTTP ' + response.status + '). Coba lagi.' }));
+            if (!data.ok) throw new Error(data.message);
+            return data;
+        },
+        async runUpdate() {
+            if (!confirm(@json('Perbarui website ke versi '.($latest?->version ?? '').'? Website tetap bisa diakses selama proses.'))) return;
+            this.updating = true; this.failure = '';
+            try {
+                this.progress = 'Mengunduh paket…';
+                await this.call('prepare');
+                let offset = 0, data;
+                do {
+                    data = await this.call('extract', offset);
+                    offset = data.offset; this.progress = data.message;
+                } while (!data.done);
+                this.progress = 'Menyalin aset…';
+                await this.call('publish');
+                this.progress = 'Mengaktifkan versi baru…';
+                data = await this.call('activate');
+                this.progress = 'Memperbarui database…';
+                window.location = data.redirect;
+            } catch (e) {
+                this.failure = e.message; this.updating = false;
+            }
+        },
+    };
+}
+</script>
 @endsection

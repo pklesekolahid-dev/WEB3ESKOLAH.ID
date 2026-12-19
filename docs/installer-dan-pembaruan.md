@@ -47,8 +47,13 @@ disimpan di `public_html/.esekolah` yang diblokir lewat `.htaccess`.
 Menu **Pembaruan** → **Cek pembaharuan** → **Update ke x.y.z**:
 
 1. Unduh paket dan cocokkan checksum `.sha256`.
-2. Extract ke `releases/<versi>`, salin aset `public/` ke web root (folder upload tidak dihapus).
+2. Extract ke `releases/<versi>`, dicicil sekitar 8 detik per request, lalu salin aset `public/`
+   ke web root (folder upload tidak dihapus).
 3. Ganti `active.php` ke rilis baru, lalu request berikutnya menjalankan `migrate --force`.
+
+Installer dan updater memecah pekerjaan jadi request pendek karena hosting bersama sering
+memutus request yang lama (tes di cPanel asli: pembuatan 36 tabel terputus di tabel ke-35).
+Kalau instalasi terputus, buka lagi `install.php` dan klik Instal: prosesnya dilanjutkan.
 
 Dua rilis terakhir disimpan. `.env`, `storage` dan foto upload tidak pernah disentuh.
 Tombol update hanya muncul di website yang dipasang lewat installer; server projek1 tetap
