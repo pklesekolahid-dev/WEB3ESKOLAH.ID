@@ -21,7 +21,7 @@
         <div class="max-w-4xl mx-auto">
             <div class="flex items-center gap-3 mb-6">
                 <span class="px-3 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full uppercase tracking-wider">
-                    {{ $berita->kategori->nama }}
+                    {{ $berita->kategori?->nama ?? 'Tanpa kategori' }}
                 </span>
                 <span class="text-gray-400 text-sm">{{ $berita->created_at->format('d F Y') }}</span>
             </div>

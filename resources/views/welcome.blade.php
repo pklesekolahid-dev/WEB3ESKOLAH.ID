@@ -370,7 +370,7 @@ $slideImages = $banners->count() > 0
 
                     <div class="absolute top-4 left-4">
                         <span class="bg-green-600 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg">
-                            {{ $item->kategori->nama }}
+                            {{ $item->kategori?->nama ?? 'Berita' }}
                         </span>
                     </div>
                 </div>

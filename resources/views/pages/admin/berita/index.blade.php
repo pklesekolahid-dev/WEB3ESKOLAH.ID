@@ -48,7 +48,7 @@
                 </td>
                 <td class="px-6 py-4">
                     <span class="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-600 border border-blue-100">
-                        {{ $item->kategori->nama }}
+                        {{ $item->kategori?->nama ?? 'Tanpa kategori' }}
                     </span>
                 </td>
                 <td class="px-6 py-4 text-gray-500">

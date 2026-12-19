@@ -10,7 +10,7 @@ class KategoriBeritaController extends Controller
 {
     public function index()
     {
-        $kategoriBerita = KategoriBerita::latest()->paginate(10);
+        $kategoriBerita = KategoriBerita::withCount('beritas')->latest()->paginate(10);
         return view('pages.admin.kategori-berita.index', compact('kategoriBerita'));
     }
 
@@ -50,8 +50,9 @@ class KategoriBeritaController extends Controller
 
     public function destroy(KategoriBerita $kategoriBerita)
     {
+        // Berita di kategori ini tetap ada; database mengosongkan kategorinya (ON DELETE SET NULL).
         $kategoriBerita->delete();
 
-        return redirect()->route('admin.kategori-berita.index')->with('success', 'Kategori Produk berhasil dihapus!');
+        return redirect()->route('admin.kategori-berita.index')->with('success', 'Kategori Berita berhasil dihapus. Beritanya tetap ada, tanpa kategori.');
     }
 }

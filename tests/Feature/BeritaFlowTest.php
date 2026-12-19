@@ -16,6 +16,26 @@ class BeritaFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_deleting_a_category_keeps_its_news_and_pages_still_load(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $category = KategoriBerita::create(['nama' => 'Pramuka']);
+        $article = Berita::forceCreate([
+            'judul' => 'Persami Pramuka', 'slug' => 'persami-pramuka', 'konten' => 'Kegiatan perkemahan.',
+            'gambar' => 'bg1.jpg', 'penulis' => 'Admin', 'kategori_berita_id' => $category->id,
+        ]);
+
+        $this->get('/admin/kategori-berita')->assertOk()->assertSee('1 berita di kategori ini TETAP ADA', false);
+        $this->delete(route('admin.kategori-berita.destroy', $category))
+            ->assertRedirect(route('admin.kategori-berita.index'));
+
+        $this->assertDatabaseHas('beritas', ['id' => $article->id, 'kategori_berita_id' => null]);
+        $this->get('/admin/berita')->assertOk()->assertSee('Persami Pramuka')->assertSee('Tanpa kategori');
+        $this->get('/')->assertOk();
+        $this->get('/berita')->assertOk()->assertSee('Persami Pramuka');
+        $this->get('/berita/persami-pramuka')->assertOk();
+    }
+
     public function test_admin_can_publish_update_and_delete_a_news_article(): void
     {
         $temporaryPublicPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'web3-news-test-'.Str::uuid();
