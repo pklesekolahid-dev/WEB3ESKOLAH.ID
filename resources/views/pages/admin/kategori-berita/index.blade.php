@@ -44,7 +44,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                             </svg>
                         </a>
-                        <form action="{{ route('admin.kategori-berita.destroy', $item->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus Kategori Berita ini?')">
+                        <form action="{{ route('admin.kategori-berita.destroy', $item->id) }}" method="POST" onsubmit="return confirm(@js($item->beritas_count > 0 ? 'Hapus kategori '.$item->nama.'? '.$item->beritas_count.' berita di kategori ini TETAP ADA, hanya jadi tanpa kategori.' : 'Hapus kategori '.$item->nama.'?'))">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 border border-red-200 transition">
