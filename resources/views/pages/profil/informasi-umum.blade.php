@@ -100,8 +100,14 @@
             @foreach($keunggulans as $keunggulan)
             <div class="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm hover:shadow-lg hover:border-green-500 transition-all duration-300 transform" :class="shown2 ? 'opacity-100 translate-y-0' : 'translate-y-12 opacity-0'">
                 <div class="w-14 h-14 bg-green-50 text-green-600 rounded-xl flex items-center justify-center mb-6">
+                    @if($keunggulan->icon && str_contains($keunggulan->icon, '/'))
                     <img src="{{ asset($keunggulan->icon) }}"
                         alt="Icon {{ $keunggulan->judul }}">
+                    @else
+                    <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    @endif
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 mb-3">{{ $keunggulan->judul }}</h3>
                 <p class="text-gray-500 text-sm leading-relaxed">{{ $keunggulan->deskripsi }}</p>

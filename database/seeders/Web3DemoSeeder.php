@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Banner;
 use App\Models\Beasiswa;
 use App\Models\Berita;
 use App\Models\DanaBantuan;
@@ -43,7 +44,8 @@ class Web3DemoSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->environment('production')) {
+        // Refuse on a live site unless the installer explicitly asked for demo data on a fresh database.
+        if (app()->environment('production') && ! env('ESEKOLAH_ALLOW_DEMO')) {
             $this->command?->error('Web3DemoSeeder tidak boleh dijalankan di production.');
 
             return;
@@ -56,6 +58,22 @@ class Web3DemoSeeder extends Seeder
         $this->layanan();
         $this->statistik();
         $this->beranda();
+    }
+
+    /** Demo images shipped in public/<folder>, in file-name order. */
+    private function images(string $folder): array
+    {
+        $files = glob(public_path($folder).'/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [];
+        sort($files);
+
+        return array_map(fn ($file) => $folder.'/'.basename($file), $files);
+    }
+
+    private function image(string $folder, int $index, string $fallback = 'bg1.jpg'): string
+    {
+        $images = $this->images($folder);
+
+        return $images ? $images[$index % count($images)] : $fallback;
     }
 
     /** Tabel satu baris: isi baris pertama, buat kalau belum ada. */
@@ -83,8 +101,9 @@ class Web3DemoSeeder extends Seeder
             'nama_fasilitas_2' => 'Laboratorium',
             'nama_fasilitas_3' => 'Lab. Komputer',
             'nama_fasilitas_4' => 'UKS',
-            'foto_identitas' => 'bg1.jpg',
-            'foto_fasilitas' => 'fasilitasdesa.jpg',
+            'logo' => $this->image('informasi_umum_folder', 0, 'logodesa2.png'),
+            'foto_fasilitas' => $this->image('informasi_umum_folder', 1, 'fasilitasdesa.jpg'),
+            'foto_identitas' => $this->image('informasi_umum_folder', 2),
             'kontak_wa' => self::WA,
             'kontak_email' => self::EMAIL,
         ]);
@@ -131,6 +150,7 @@ class Web3DemoSeeder extends Seeder
             'visi_misi' => 'Puji syukur atas tersedianya website sekolah ini sebagai sarana informasi dan komunikasi bagi warga sekolah dan masyarakat. Kami berkomitmen memberikan pendidikan berkualitas, membentuk karakter siswa, serta membekali mereka dengan kompetensi sesuai perkembangan zaman.',
             'pendidikan' => "SDN 1 Sukarejo (1986-1991)\nSMPN 1 Sukarejo (1991-1994)\nSMAN 1 Sukarejo (1994-1997)\nUniversitas Indonesia (1997-2002)",
             'organisasi' => 'Ketua MKKS (2022 - 2026)',
+            'foto' => $this->image('kepsek_folder', 0),
         ]);
 
         $misi = [
@@ -170,9 +190,10 @@ class Web3DemoSeeder extends Seeder
             ['Bambang, S.Pd., M.Pd.', '2025 - Sekarang'],
         ];
 
+        $portraits = array_values(array_filter($this->images('sejarah_folder'), fn ($f) => ! str_contains($f, 'hero_img')));
         $this->single(Sejarah::class, [
             'hero_desc' => 'Menelusuri jejak langkah, asal usul, dan perjalanan panjang terbentuknya sekolah.',
-            'hero_img' => 'suasana1985.jpg',
+            'hero_img' => collect($this->images('sejarah_folder'))->first(fn ($f) => str_contains($f, 'hero_img')) ?? 'suasana1985.jpg',
             'hero_caption' => 'Suasana sekolah tahun 1975',
             'asal_tag' => 'Sejarah & Pendirian',
             'asal_title' => 'Bermula dari semangat mencerdaskan bangsa',
@@ -185,7 +206,12 @@ class Web3DemoSeeder extends Seeder
             'timeline_sub' => 'Perjalanan panjang dari masa ke masa.',
             'timeline' => array_map(fn ($t) => array_combine(['tahun', 'judul', 'deskripsi'], $t), $timeline),
             'kepala_title' => 'Pimpinan Sekolah dari Masa ke Masa',
-            'kepala' => array_map(fn ($k) => ['nama' => $k[0], 'periode' => $k[1], 'aktif' => str_contains($k[1], 'Sekarang')], $pimpinan),
+            'kepala' => array_map(fn ($k, $i) => [
+                'nama' => $k[0],
+                'periode' => $k[1],
+                'aktif' => str_contains($k[1], 'Sekarang'),
+                'foto' => $portraits[$i] ?? null,
+            ], $pimpinan, array_keys($pimpinan)),
         ]);
 
         $json = fn (array $value) => json_encode($value, JSON_UNESCAPED_UNICODE);
@@ -223,7 +249,10 @@ class Web3DemoSeeder extends Seeder
         ];
         foreach ($staf as $i => [$nama, $jabatan, $tipe]) {
             OrganisasiSekolah::query()->firstOrNew(['nama' => $nama])
-                ->forceFill(['jabatan' => $jabatan, 'tipe' => $tipe, 'nip' => '000000'.($i + 1), 'urutan' => $i + 1])
+                ->forceFill([
+                    'jabatan' => $jabatan, 'tipe' => $tipe, 'nip' => '000000'.($i + 1), 'urutan' => $i + 1,
+                    'foto' => $this->images('organisasi_sekolah_folder')[$i] ?? null,
+                ])
                 ->save();
         }
     }
@@ -246,7 +275,7 @@ class Web3DemoSeeder extends Seeder
             $berita->forceFill([
                 'judul' => $judul,
                 'konten' => $konten,
-                'gambar' => 'bg'.($i % 3 + 1).'.jpg',
+                'gambar' => $this->image('berita_folder', $i),
                 'kategori_berita_id' => KategoriBerita::firstOrCreate(['nama' => $kategori])->id,
                 'penulis' => 'Admin Sekolah',
                 'created_at' => now()->setDate(2026, 3, 17)->subMinutes($i),
@@ -274,7 +303,7 @@ class Web3DemoSeeder extends Seeder
                 'kategori_produk_id' => KategoriProduk::firstOrCreate(['nama' => $kategori])->id,
                 'harga_mulai' => $harga,
                 'deskripsi' => $deskripsi,
-                'foto' => 'bg'.($i % 3 + 1).'.jpg',
+                'foto' => $this->image('produk_folder', $i),
                 'status' => 'disetujui',
                 'created_at' => now()->setDate(2026, 3, 17)->subMinutes($i),
             ])->save();
@@ -337,19 +366,25 @@ class Web3DemoSeeder extends Seeder
         }
 
         foreach ([2026, 2025, 2024] as $i => $tahun) {
-            DanaBantuan::updateOrCreate(['judul' => "Realisasi BOS {$tahun}"], ['url' => '#', 'gambar' => 'bg'.($i + 1).'.jpg']);
+            DanaBantuan::updateOrCreate(['judul' => "Realisasi BOS {$tahun}"], ['url' => '#', 'gambar' => $this->image('dana_bantuan_folder', $i)]);
         }
     }
 
     private function beranda(): void
     {
-        $keunggulan = [
-            'Sekolah Budaya Industri' => 'fas fa-industry',
-            'Sekolah Adiwiyata Nasional' => 'fas fa-leaf',
-            'Gerakan Sekolah Menyenangkan' => 'fas fa-smile',
+        foreach (['Sekolah Budaya Industri', 'Sekolah Adiwiyata Nasional', 'Gerakan Sekolah Menyenangkan'] as $i => $judul) {
+            Keunggulan::updateOrCreate(['judul' => $judul], ['deskripsi' => $judul, 'icon' => $this->image('keunggulan_folder', $i, '')]);
+        }
+
+        $banner = [
+            ['Selamat Datang di Website '.self::SEKOLAH, 'Sekolah berwawasan nusantara yang siap mencetak generasi unggul.'],
+            ['Penerimaan Peserta Didik Baru', 'Pendaftaran siswa baru tahun ajaran 2026/2027 telah dibuka.'],
+            ['Prestasi Siswa', 'Siswa kami meraih berbagai prestasi di tingkat kabupaten hingga nasional.'],
+            ['Teaching Factory', 'Belajar langsung dengan standar dunia industri.'],
+            ['Kegiatan Ekstrakurikuler', 'Beragam kegiatan untuk mengembangkan bakat dan minat siswa.'],
         ];
-        foreach ($keunggulan as $judul => $icon) {
-            Keunggulan::updateOrCreate(['judul' => $judul], ['deskripsi' => $judul, 'icon' => $icon]);
+        foreach ($banner as $i => [$judul, $deskripsi]) {
+            Banner::updateOrCreate(['judul' => $judul], ['deskripsi' => $deskripsi, 'gambar' => $this->image('banner', $i), 'is_active' => true]);
         }
 
         $pengumuman = [
@@ -361,13 +396,14 @@ class Web3DemoSeeder extends Seeder
         }
 
         $galeri = [
-            ['Tampak Depan', 'Potret tampak depan sekolah', 'bg1.jpg'],
-            ['Gazebo', 'Tempat berkumpul dan belajar di luar kelas', 'bg2.jpg'],
-            ['Kantor Guru', 'Ruang kerja guru', 'bg3.jpg'],
-            ['Lapangan Olahraga', 'Fasilitas olahraga yang dimiliki sekolah', 'fasilitasdesa.jpg'],
-            ['Fasilitas Sekolah', 'Fasilitas penunjang pembelajaran', 'suasana1985.jpg'],
+            ['Tampak Depan', 'Potret tampak depan sekolah'],
+            ['Gazebo', 'Tempat berkumpul dan belajar di luar kelas'],
+            ['Kantor Guru', 'Ruang kerja guru'],
+            ['Lapangan Olahraga', 'Fasilitas olahraga yang dimiliki sekolah'],
+            ['Fasilitas Sekolah', 'Fasilitas penunjang pembelajaran'],
         ];
-        foreach ($galeri as $i => [$title, $description, $image]) {
+        foreach ($galeri as $i => [$title, $description]) {
+            $image = $this->image('gallery', $i);
             Gallery::updateOrCreate(['position' => $i + 1], compact('title', 'description', 'image'));
         }
 
