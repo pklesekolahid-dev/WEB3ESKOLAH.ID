@@ -37,7 +37,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'extract' => step_extract($home, max(0, (int) ($_POST['offset'] ?? 0))),
             'publish' => step_publish($home, $docroot),
             'configure' => step_configure($input, $home, $docroot),
-            'migrate' => step_migrate($input, $home, $docroot),
+            'migrate' => step_migrate($home, $docroot),
+            'seed' => step_seed($input, $home, $docroot),
+            'admin' => step_admin($input, $home, $docroot),
             default => throw new RuntimeException('Langkah tidak dikenal.'),
         };
         echo json_encode(['ok' => true] + $result);
@@ -80,11 +82,14 @@ function step_check(array $in, string $docroot, string $home): array
 
     $pdo = connect_database($in);
     $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-    if ($tables) {
+    // Tables left by an earlier attempt of this installer that stopped halfway may be resumed.
+    $resuming = $tables && in_array('migrations', $tables, true)
+        && is_file($docroot.'/esekolah-config.php') && ! is_file($home.'/installed.flag');
+    if ($tables && ! $resuming) {
         throw new RuntimeException('Database "'.$in['db_name'].'" sudah berisi '.count($tables).' tabel. Gunakan database yang masih kosong.');
     }
 
-    return ['message' => 'Server dan database siap.'];
+    return ['message' => $resuming ? 'Melanjutkan instalasi sebelumnya.' : 'Server dan database siap.'];
 }
 
 function step_download(string $home): array
@@ -233,25 +238,74 @@ function step_configure(array $in, string $home, string $docroot): array
     return ['message' => 'Konfigurasi tersimpan.'];
 }
 
-function step_migrate(array $in, string $home, string $docroot): array
+/**
+ * Runs pending migrations a few at a time: some shared hosts are slow at creating
+ * tables and cut off a long request. The page repeats this step until done.
+ */
+function step_migrate(string $home, string $docroot): array
 {
-    if ($in['demo']) {
-        // Web3DemoSeeder refuses to run in production unless asked explicitly (fresh database only).
-        putenv('ESEKOLAH_ALLOW_DEMO=1');
-        $_ENV['ESEKOLAH_ALLOW_DEMO'] = $_SERVER['ESEKOLAH_ALLOW_DEMO'] = '1';
-    }
     $app = boot_laravel($home, $docroot);
-    $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
-    $output = new Symfony\Component\Console\Output\BufferedOutput();
+    $migrator = $app->make('migrator');
+    $repository = $migrator->getRepository();
+    if (! $repository->repositoryExists()) {
+        $repository->createRepository();
+    }
+    $files = $migrator->getMigrationFiles([$app->databasePath('migrations')]);
+    $pending = array_values(array_diff(array_keys($files), $repository->getRan()));
 
-    if ($kernel->call('migrate', ['--force' => true], $output) !== 0) {
-        throw new RuntimeException("Gagal membuat tabel:\n".trim($output->fetch()));
-    }
-    if ($in['demo']) {
-        if ($kernel->call('db:seed', ['--class' => 'Web3DemoSeeder', '--force' => true], $output) !== 0) {
-            throw new RuntimeException("Gagal mengisi data demo:\n".trim($output->fetch()));
+    $started = microtime(true);
+    $ran = 0;
+    foreach ($pending as $name) {
+        if ($ran > 0 && microtime(true) - $started > 8) {
+            break;
         }
+        try {
+            $migrator->runPending([$files[$name]], []);
+        } catch (Illuminate\Database\QueryException $e) {
+            // A request cut off mid-migration can leave its table created but not recorded.
+            // MySQL DDL is not transactional, so on resume record that table creation as done.
+            if (($e->errorInfo[0] ?? '') !== '42S01' || ! str_contains($name, '_create_')) {
+                throw new RuntimeException('Gagal membuat tabel ('.$name.'): '.$e->getMessage());
+            }
+            $repository->log($name, $repository->getNextBatchNumber());
+        } catch (Throwable $e) {
+            throw new RuntimeException('Gagal membuat tabel ('.$name.'): '.$e->getMessage());
+        }
+        $ran++;
     }
+
+    $total = count($files);
+    $left = count($pending) - $ran;
+    if ($left > 0) {
+        return ['done' => false, 'offset' => $total - $left, 'message' => 'Membuat tabel '.($total - $left).' dari '.$total.'…'];
+    }
+
+    return ['done' => true, 'message' => 'Semua tabel dibuat.'];
+}
+
+function step_seed(array $in, string $home, string $docroot): array
+{
+    if (! $in['demo']) {
+        return ['message' => 'Data demo dilewati.'];
+    }
+    // Web3DemoSeeder refuses to run in production unless asked explicitly (fresh database only).
+    putenv('ESEKOLAH_ALLOW_DEMO=1');
+    $_ENV['ESEKOLAH_ALLOW_DEMO'] = $_SERVER['ESEKOLAH_ALLOW_DEMO'] = '1';
+
+    $app = boot_laravel($home, $docroot);
+    $output = new Symfony\Component\Console\Output\BufferedOutput();
+    $code = $app->make(Illuminate\Contracts\Console\Kernel::class)
+        ->call('db:seed', ['--class' => 'Web3DemoSeeder', '--force' => true], $output);
+    if ($code !== 0) {
+        throw new RuntimeException("Gagal mengisi data demo:\n".trim($output->fetch()));
+    }
+
+    return ['message' => 'Data demo terisi.'];
+}
+
+function step_admin(array $in, string $home, string $docroot): array
+{
+    boot_laravel($home, $docroot);
 
     App\Models\User::query()->updateOrCreate(['email' => $in['admin_email']], [
         'name' => $in['admin_name'],
@@ -557,7 +611,9 @@ function form_html(): string
       <li data-step="extract">Memasang file aplikasi</li>
       <li data-step="publish">Menyalin aset website</li>
       <li data-step="configure">Menyimpan konfigurasi</li>
-      <li data-step="migrate">Membuat tabel, data demo, dan akun admin</li>
+      <li data-step="migrate">Membuat tabel database</li>
+      <li data-step="seed">Mengisi data demo</li>
+      <li data-step="admin">Membuat akun admin</li>
     </ol>
     <div id="error" class="error" hidden></div>
   </div>
