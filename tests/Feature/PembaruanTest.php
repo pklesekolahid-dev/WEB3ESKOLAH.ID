@@ -93,14 +93,54 @@ class PembaruanTest extends TestCase
     public function test_guests_cannot_reach_the_updater(): void
     {
         $this->get(route('admin.pembaruan.index'))->assertRedirect();
-        $this->post(route('admin.pembaruan.update'))->assertRedirect();
+        $this->post(route('admin.pembaruan.langkah'), ['step' => 'prepare'])->assertRedirect();
     }
 
     public function test_update_is_refused_outside_the_installer_layout(): void
     {
-        $this->actingAs(User::factory()->create())->from(route('admin.pembaruan.index'))
-            ->post(route('admin.pembaruan.update'))
-            ->assertSessionHas('error');
+        $this->actingAs(User::factory()->create())
+            ->postJson(route('admin.pembaruan.langkah'), ['step' => 'prepare'])
+            ->assertStatus(422)->assertJson(['ok' => false]);
+    }
+
+    public function test_update_runs_step_by_step_through_the_admin_page(): void
+    {
+        [$home, $docroot] = [$this->tmp.'/home', $this->tmp.'/public_html'];
+        File::ensureDirectoryExists($home.'/releases/1.0.0');
+        File::ensureDirectoryExists($docroot);
+        File::put($home.'/active.php', "<?php return ".var_export($home.'/releases/1.0.0', true).';');
+        config(['esekolah.home' => $home, 'esekolah.version' => '1.0.0']);
+        $this->app->usePublicPath($docroot);
+
+        $zipPath = $this->tmp.'/package.zip';
+        $zip = new ZipArchive;
+        $zip->open($zipPath, ZipArchive::CREATE);
+        $zip->addFromString('artisan', '#!/usr/bin/env php');
+        $zip->addFromString('vendor/autoload.php', '<?php');
+        $zip->addFromString('public/build/app.css', 'body{}');
+        $zip->close();
+        $bytes = file_get_contents($zipPath);
+        Http::fake([
+            'api.github.com/*' => Http::response($this->githubRelease('v1.2.0')),
+            'example.test/esekolah-web3-1.2.0.zip' => Http::response($bytes),
+            'example.test/esekolah-web3-1.2.0.zip.sha256' => Http::response(hash('sha256', $bytes)),
+        ]);
+
+        $admin = User::factory()->create();
+        $step = fn (array $data) => $this->actingAs($admin)->postJson(route('admin.pembaruan.langkah'), $data)->assertOk();
+
+        $step(['step' => 'prepare']);
+        $offset = 0;
+        do {
+            $result = $step(['step' => 'extract', 'offset' => $offset])->json();
+            $offset = $result['offset'];
+        } while (! $result['done']);
+        $step(['step' => 'publish']);
+        $step(['step' => 'activate'])->assertJson(['redirect' => route('admin.pembaruan.selesai')]);
+
+        $this->assertSame($home.'/releases/1.2.0', require $home.'/active.php');
+        $this->assertSame('body{}', file_get_contents($docroot.'/build/app.css'));
+        $this->assertSame('1.2.0', session('pembaruan.pending'));
     }
 
     public function test_package_installer_switches_release_and_keeps_uploads(): void
