@@ -10,7 +10,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <!-- Favicon -->
-    <link rel="icon" type="image/png" href="{{ asset(informasi_umum('logo')) }}">
+    @php
+        $schoolLogoUrl = asset(informasi_umum('logo') ?: 'logodesa2.png');
+    @endphp
+    <link rel="icon" type="image/png" href="{{ $schoolLogoUrl }}">
     <style>
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
@@ -105,7 +108,7 @@
             <div class="flex items-center justify-center h-20 border-b border-gray-800 bg-gray-900 shadow-sm z-10 shrink-0">
                 <div class="flex items-center gap-3">
                     <div class="w-8 h-8 rounded bg-gradient-to-br to-emerald-700 flex items-center justify-center text-white font-bold shadow-lg shadow-green-500/30">
-                        <img src="{{ asset(informasi_umum('logo')) }}" alt="" srcset="">
+                        <img src="{{ $schoolLogoUrl }}" alt="Logo Sekolah">
                     </div>
                     <span class="text-xl font-bold tracking-wide text-white">SEKOLAH <span class="text-green-400">ADMIN</span></span>
                 </div>

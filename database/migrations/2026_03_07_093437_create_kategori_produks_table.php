@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,11 +10,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('kategori_produks', function (Blueprint $table) {
-            $table->id();
-            $table->string('nama');
-            $table->timestamps();
-        });
+        // Fresh installations create this table before the product foreign key.
     }
 
     /**
@@ -23,6 +18,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('kategori_produks');
+        if (! in_array('2026_02_14_021341_create_kategori_produks_table', app('migration.repository')->getRan(), true)) {
+            Schema::dropIfExists('kategori_produks');
+        }
     }
 };
