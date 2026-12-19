@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\NavbarController;
 use App\Http\Controllers\Admin\OrganisasiSekolahController;
 use App\Http\Controllers\Admin\ProdukController;
 use App\Http\Controllers\Admin\ProfilDesaController;
+use App\Http\Controllers\Admin\PembaruanController;
 use App\Http\Controllers\Admin\RombelController;
 use App\Http\Controllers\Admin\SejarahController;
 use App\Http\Controllers\Admin\VisiMisiController;
@@ -336,4 +337,10 @@ Route::prefix('admin')->middleware('auth')->name('admin.')->group(function () {
     // Kelola Footer
     Route::get('/navbar', [NavbarController::class, 'index'])->name('navbar.index');
     Route::put('/navbar', [NavbarController::class, 'update'])->name('navbar.update');
+
+    // Pembaruan website dari rilis GitHub
+    Route::get('/pembaruan', [PembaruanController::class, 'index'])->name('pembaruan.index');
+    Route::post('/pembaruan/cek', [PembaruanController::class, 'cek'])->name('pembaruan.cek')->middleware('throttle:10,1');
+    Route::post('/pembaruan', [PembaruanController::class, 'update'])->name('pembaruan.update')->middleware('throttle:3,1');
+    Route::get('/pembaruan/selesai', [PembaruanController::class, 'selesai'])->name('pembaruan.selesai');
 });

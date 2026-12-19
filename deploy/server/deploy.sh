@@ -65,6 +65,10 @@ install_release() {
     ln -s "$shared/storage" "$release/storage"
     ln -s "$shared/.env" "$release/.env"
     for dir in "${UPLOAD_DIRS[@]}"; do
+        # Demo images shipped in the repo fill the shared folder; files already there are kept.
+        if [ -d "$release/public/$dir" ]; then
+            cp -Rn "$release/public/$dir/." "$shared/public/$dir/"
+        fi
         rm -rf "${release:?}/public/$dir"
         ln -s "$shared/public/$dir" "$release/public/$dir"
     done

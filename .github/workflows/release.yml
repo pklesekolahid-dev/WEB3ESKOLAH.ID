@@ -1,0 +1,47 @@
+name: Release
+
+# Push a tag such as v1.2.0 to publish a release. install.php and the admin
+# "Pembaruan" page download the package attached to the latest release.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # 2.37.1
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_sqlite, pdo_mysql, fileinfo, openssl, zip
+          coverage: none
+          tools: composer:v2
+      - name: Build assets
+        run: |
+          npm ci
+          npm run build
+      - name: Test
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          vendor/bin/phpunit --colors=never
+          python3 -B -m unittest discover -s tests/deploy -v
+      - name: Build release package
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+          python3 -B scripts/build_release.py "$GITHUB_REF_NAME" dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
