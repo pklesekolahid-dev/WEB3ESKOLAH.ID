@@ -83,6 +83,24 @@ class WaitTest(unittest.TestCase):
             deploy.wait_for_install(FakeServer([]), 'a' * 40, poll=0, limit=0.01)
 
 
+class RecordingClient:
+    def __init__(self):
+        self.commands = []
+
+    def run(self, *commands, timeout=300):
+        self.commands.extend(commands)
+
+
+class ClearStatusTest(unittest.TestCase):
+    def test_removes_previous_result_of_same_commit(self):
+        client = RecordingClient()
+        deploy.Server(client, Path('.')).clear_status('b' * 40)
+        self.assertEqual(client.commands, [
+            f'-rm "web3-deploy/status/{"b" * 40}"',
+            f'-rm "web3-deploy/status/{"b" * 40}.log"',
+        ])
+
+
 class GuardTest(unittest.TestCase):
     def test_missing_key_is_reported(self):
         with patch.dict(os.environ, {'DEPLOY_SSH_KEY': ''}):
